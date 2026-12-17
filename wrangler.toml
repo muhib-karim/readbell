@@ -1,6 +1,8 @@
 name = "readbell"
 main = "src/worker.ts"
 compatibility_date = "2025-05-01"
+workers_dev = true
+preview_urls = false
 
 # Deploy with:
 #   npx wrangler d1 create readbell-db
@@ -17,7 +19,18 @@ migrations_dir = "migrations"
 [triggers]
 crons = ["*/15 * * * *"]
 
+[[ratelimits]]
+name = "READBELL_RATE_LIMITER"
+namespace_id = "826351709"
+  [ratelimits.simple]
+  limit = 16
+  period = 60
+
+[observability]
+enabled = false
+
 [vars]
 APP_NAME = "Readbell"
+READBELL_PUBLIC_SIGNUP = "true"
 # Optional: set PUBLIC_BASE_URL to your custom domain or workers.dev URL
 # PUBLIC_BASE_URL = "https://readbell.<your-subdomain>.workers.dev"
