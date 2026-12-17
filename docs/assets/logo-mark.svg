@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="Readbell logo mark">
+  <rect x="4" y="4" width="248" height="248" rx="52" fill="#0A0B0D" stroke="#1F232B" stroke-width="4"/>
+  <rect x="44" y="76" width="136" height="118" rx="20" stroke="#F4F5F7" stroke-width="11"/>
+  <path d="M60 94L112 136L164 94" stroke="#F4F5F7" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="184" cy="78" r="36" fill="#10B981" stroke="#0A0B0D" stroke-width="8"/>
+  <path d="M169 78.5L179 88.5L200 67.5" stroke="#041E14" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

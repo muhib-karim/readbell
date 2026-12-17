@@ -1,12 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 220" fill="none" role="img" aria-label="Readbell: email-agnostic read receipts and follow-up triggers for AI agents">
-  <rect x="1" y="1" width="878" height="218" rx="16" fill="#0A0B0D" stroke="#1F232B" stroke-width="2"/>
-  <g transform="translate(56, 62)">
-    <rect x="4" y="14" width="64" height="58" rx="10" stroke="#F4F5F7" stroke-width="5"/>
-    <path d="M10 22L36 43L62 22" stroke="#F4F5F7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="70" cy="24" r="17" fill="#10B981"/>
-    <path d="M62.5 24.5L67.5 29.5L78 19" stroke="#041E14" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" fill="none" role="img" aria-label="Readbell: email-agnostic read receipts, bot filtering, and follow-up triggers for AI agents">
+  <defs>
+    <clipPath id="banner-clip">
+      <rect x="1" y="1" width="1278" height="298" rx="18"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#banner-clip)">
+    <rect x="0" y="0" width="1280" height="300" fill="#0A0B0D"/>
+    <!-- Subtle architectural grid lines on the right edge -->
+    <line x1="1040" y1="0" x2="1040" y2="300" stroke="#14171D" stroke-width="1"/>
+    <line x1="1120" y1="0" x2="1120" y2="300" stroke="#14171D" stroke-width="1"/>
+    <line x1="1200" y1="0" x2="1200" y2="300" stroke="#14171D" stroke-width="1"/>
+    <line x1="980" y1="75" x2="1280" y2="75" stroke="#14171D" stroke-width="1"/>
+    <line x1="980" y1="150" x2="1280" y2="150" stroke="#14171D" stroke-width="1"/>
+    <line x1="980" y1="225" x2="1280" y2="225" stroke="#14171D" stroke-width="1"/>
+
+    <!-- Icon tile -->
+    <rect x="56" y="70" width="160" height="160" rx="28" fill="#121418" stroke="#1F232B" stroke-width="2"/>
+    <rect x="88" y="118" width="78" height="70" rx="12" stroke="#F4F5F7" stroke-width="6.5"/>
+    <path d="M98 130L127 154L156 130" stroke="#F4F5F7" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="168" cy="122" r="22" fill="#10B981" stroke="#121418" stroke-width="5"/>
+    <path d="M159 122.5L165 128.5L177 116.5" stroke="#041E14" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Typography -->
+    <text x="256" y="128" fill="#F4F5F7" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.5">Readbell</text>
+    <text x="256" y="172" fill="#9BA1AE" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="400">Email-agnostic read receipts, bot filtering &amp; follow-up triggers for AI agents.</text>
+
+    <!-- Spec pills -->
+    <rect x="256" y="204" width="148" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
+    <circle cx="274" cy="221" r="4" fill="#10B981"/>
+    <text x="286" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">MCP + REST</text>
+
+    <rect x="418" y="204" width="242" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
+    <circle cx="436" cy="221" r="4" fill="#10B981"/>
+    <text x="448" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">Cloudflare Workers $0</text>
+
+    <rect x="674" y="204" width="198" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
+    <circle cx="692" cy="221" r="4" fill="#10B981"/>
+    <text x="704" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">Node 24 + Docker</text>
+
+    <rect x="886" y="204" width="188" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
+    <circle cx="904" cy="221" r="4" fill="#10B981"/>
+    <text x="916" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">MIT Open Source</text>
   </g>
-  <text x="176" y="106" fill="#F4F5F7" font-family="Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.5">Readbell</text>
-  <text x="176" y="146" fill="#9BA1AE" font-family="Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="21" font-weight="400">Email-agnostic read receipts, bot filtering, and follow-up triggers for AI agents.</text>
-  <text x="176" y="178" fill="#10B981" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="500">MCP + REST  |  Cloudflare Workers ($0) + Docker  |  MIT Open Source</text>
+  <rect x="1" y="1" width="1278" height="298" rx="18" stroke="#1F232B" stroke-width="2"/>
 </svg>

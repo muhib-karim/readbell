@@ -1,17 +1,43 @@
 <p align="center">
-  <img src="docs/assets/logo-banner.svg" alt="Readbell" width="100%">
+  <a href="https://muhib-karim.github.io/readbell/">
+    <img src="docs/assets/logo-banner.svg" alt="Readbell — Email-agnostic read receipts, bot filtering & follow-up triggers for AI agents" width="100%">
+  </a>
 </p>
 
 <p align="center">
   <a href="https://github.com/muhib-karim/readbell/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="https://github.com/muhib-karim/readbell/actions/workflows/e2e-end-user.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/e2e-end-user.yml?branch=main&style=flat-square&label=End-User%20QA" alt="End-User Cloud QA status"></a>
+  <a href="https://github.com/muhib-karim/readbell/releases"><img src="https://img.shields.io/github/v/release/muhib-karim/readbell?style=flat-square&color=10B981&label=Release" alt="Latest Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License"></a>
-  <a href="https://muhib-karim.github.io/readbell"><img src="https://img.shields.io/badge/Docs-Project%20Site-111318?style=flat-square" alt="Project Site"></a>
+  <a href="https://muhib-karim.github.io/readbell/"><img src="https://img.shields.io/badge/Live%20Site-Project%20Home-111318?style=flat-square" alt="Live Project Site"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee"></a>
+</p>
+
+<p align="center">
+  <a href="https://muhib-karim.github.io/readbell/"><strong>Live Project Site</strong></a> ·
+  <a href="https://muhib-karim.github.io/readbell/llms.txt"><strong>Agent Setup (llms.txt)</strong></a> ·
+  <a href="https://muhib-karim.github.io/readbell/SKILL.md"><strong>SKILL.md</strong></a> ·
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell"><strong>Deploy Free to Cloudflare</strong></a> ·
+  <a href="https://buymeacoffee.com/muhib.karim"><strong>Buy Me a Coffee</strong></a>
 </p>
 
 **Readbell** is an open-source, email-agnostic read receipt, bot-filtering, push-alert, and follow-up trigger engine built for AI agents.
 
 Agents no longer send blind. Readbell wraps outgoing HTML or plain-text emails right before your agent sends through **Gmail, Yahoo Mail, Proton Mail, Outlook, Composio, or SMTP**, filters out **Apple Mail Privacy Protection**, **corporate security scanners**, and **sender self-opens**, and pushes clean signals back to your phone or agent.
+
+<p align="center">
+  <a href="https://muhib-karim.github.io/readbell/">
+    <img src="docs/assets/readbell-poster.png" alt="Readbell — Email tracking for AI agents (MCP, REST, Open Source)" width="100%">
+  </a>
+</p>
+
+---
+
+## How It Works
+
+<p align="center">
+  <img src="docs/assets/architecture-poster.svg" alt="How Readbell works: AI Agent to Any Mailbox, Signal Filter, and Live Alerts" width="100%">
+</p>
 
 ---
 
@@ -154,15 +180,33 @@ curl -s -X POST https://your-readbell.example/v1/alerts \
 
 ---
 
-## Open-Core Roadmap & Support
+## Brand & Logo
+
+<p align="center">
+  <img src="docs/assets/logo-showcase.svg" alt="Readbell brand mark in Matte Obsidian dark mode and Archival Paper light mode" width="100%">
+</p>
+
+- **Standalone Logo Mark (SVG):** [docs/assets/logo-mark.svg](docs/assets/logo-mark.svg) ([Live asset](https://muhib-karim.github.io/readbell/assets/logo-mark.svg))
+- **Hero Banner (SVG):** [docs/assets/logo-banner.svg](docs/assets/logo-banner.svg) ([Live asset](https://muhib-karim.github.io/readbell/assets/logo-banner.svg))
+- **Launch Poster (PNG):** [docs/assets/readbell-poster.png](docs/assets/readbell-poster.png) ([Live asset](https://muhib-karim.github.io/readbell/assets/readbell-poster.png))
+- **Architecture & Signal Flow Poster (SVG):** [docs/assets/architecture-poster.svg](docs/assets/architecture-poster.svg) ([Live asset](https://muhib-karim.github.io/readbell/assets/architecture-poster.svg))
+- **Design Tokens & Visual Contract:** [DESIGN.md](DESIGN.md)
+
+---
+
+## Support & Open-Core Roadmap
 
 Readbell's core engine, MCP server, bot classifier, push alerts, and follow-up triggers are **MIT open source forever**. A managed Pro Cloud service is planned for users who prefer zero-maintenance hosted infrastructure with custom tracking domains (`t.yourdomain.com`), tracked PDF attachments, and managed mobile notifications.
 
-If Readbell saves you time or helps power your agent workflows:
+If Readbell saves you time or helps power your agent workflows, you can tip via **Buy Me a Coffee** or GitHub Sponsors (`.github/FUNDING.yml`):
 
-<p>
+<p align="center">
   <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell" target="_blank" rel="noopener noreferrer">
+    <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare Workers" height="44">
   </a>
 </p>
 
