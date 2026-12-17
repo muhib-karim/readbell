@@ -319,7 +319,7 @@ async function main() {
 
     if (persona.browser === 'chromium') {
       await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
-        origin: baseUrl,
+        origin: new URL(baseUrl).origin,
       });
     }
 

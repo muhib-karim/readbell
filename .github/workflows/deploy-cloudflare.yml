@@ -1,0 +1,103 @@
+name: Deploy to Cloudflare Workers
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_base_url:
+        description: "Optional PUBLIC_BASE_URL (e.g. https://readbell.ai-dev-2024.workers.dev or https://readbell.muhibkarim.me)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Cloudflare secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_D1_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+        run: |
+          missing=()
+          [ -z "$CF_TOKEN" ] && missing+=("CLOUDFLARE_API_TOKEN")
+          [ -z "$CF_ACCOUNT_ID" ] && missing+=("CLOUDFLARE_ACCOUNT_ID")
+          [ -z "$CF_D1_ID" ] && missing+=("CLOUDFLARE_D1_DATABASE_ID")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required repository secrets: ${missing[*]}. Note: CLOUDFLARE_API_TOKEN requires Workers Scripts:Edit and D1:Edit."
+            exit 1
+          fi
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies and typecheck
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Configure ephemeral wrangler.toml
+        env:
+          CF_D1_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+          PUBLIC_BASE_URL: ${{ inputs.public_base_url }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+
+          p = Path("wrangler.toml")
+          text = p.read_text()
+          d1_id = os.environ["CF_D1_ID"].strip()
+          pub = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+
+          text, count = re.subn(
+              r'database_id\s*=\s*"[^"]*"',
+              f'database_id = {json.dumps(d1_id)}',
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Failed to update database_id in wrangler.toml")
+
+          lines = text.splitlines()
+          out = [
+              line
+              for line in lines
+              if not line.startswith("ALLOW_LOCAL_WEBHOOKS")
+              and not line.startswith("PUBLIC_BASE_URL")
+          ]
+          out.append('ALLOW_LOCAL_WEBHOOKS = "false"')
+          if pub:
+              out.append(f'PUBLIC_BASE_URL = {json.dumps(pub)}')
+          p.write_text("\n".join(out) + "\n")
+          PY
+
+      - name: Apply remote D1 migrations and deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler d1 migrations apply readbell-db --remote
+          npx wrangler deploy
+
+      - name: Smoke check live Worker endpoint
+        if: ${{ inputs.public_base_url != '' }}
+        env:
+          PUBLIC_BASE_URL: ${{ inputs.public_base_url }}
+        run: |
+          base="${PUBLIC_BASE_URL%/}"
+          health=$(curl -fsS "${base}/health")
+          echo "$health"
+          echo "$health" | grep -q '"ok":true'
+          llms=$(curl -fsS "${base}/llms.txt")
+          echo "$llms" | grep -q 'Readbell'
