@@ -130,10 +130,50 @@ function main() {
   }
 
   // Cross-runtime behavioral parity comparison
+  // 1) Shared core tracking/classification/MCP behavior across ALL runtimes
   const completedRuntimes = runtimeReports.filter((r) => r.parity !== null);
+  const coreSlice = (r: RuntimeAgentReport) => ({
+    mcp_tools: r.parity?.mcp_tools ?? [],
+    llms_discoverable: r.parity?.llms_discoverable ?? false,
+    skill_discoverable: r.parity?.skill_discoverable ?? false,
+    gif_status: r.parity?.gif_status ?? 0,
+    gif_bytes_length: r.parity?.gif_bytes_length ?? 0,
+    gif_cache_control: r.parity?.gif_cache_control ?? '',
+    human_only_classifications: r.parity?.human_only_classifications ?? [],
+    all_classifications: r.parity?.all_classifications ?? [],
+  });
   if (completedRuntimes.length >= 2) {
-    const baseline = completedRuntimes[0]!;
+    const base = completedRuntimes[0]!;
+    const baseCore = JSON.stringify(coreSlice(base));
     for (const candidate of completedRuntimes.slice(1)) {
+      const candCore = JSON.stringify(coreSlice(candidate));
+      if (baseCore !== candCore) {
+        allFindings.push({
+          id: `core-parity-${base.runtime}-vs-${candidate.runtime}`,
+          surface: `${base.runtime} vs ${candidate.runtime}`,
+          persona: 'cross-surface-judge',
+          category: 'parity',
+          severity: 'high',
+          confidence: 'high',
+          title: `Core tracking/MCP divergence: ${base.runtime} vs ${candidate.runtime}`,
+          detail: `Core parity snapshots differ.\n${base.runtime}: ${baseCore}\n${candidate.runtime}: ${candCore}`,
+        });
+      }
+    }
+  }
+
+  // 2) Full parity comparison within each deployment mode (self-hosted vs self-hosted)
+  const byMode = new Map<string, RuntimeAgentReport[]>();
+  for (const r of completedRuntimes) {
+    const mode = r.mode ?? 'self-hosted';
+    const arr = byMode.get(mode) ?? [];
+    arr.push(r);
+    byMode.set(mode, arr);
+  }
+  for (const group of byMode.values()) {
+    if (group.length < 2) continue;
+    const baseline = group[0]!;
+    for (const candidate of group.slice(1)) {
       const a = JSON.stringify(baseline.parity);
       const b = JSON.stringify(candidate.parity);
       if (a !== b) {
@@ -182,7 +222,7 @@ function main() {
   for (const r of runtimeReports.sort((a, b) => a.runtime.localeCompare(b.runtime))) {
     const passed = r.journeys.filter((j) => j.passed).length;
     lines.push(
-      `| Runtime: \`${r.runtime}\` | ${r.completed && r.findings.length === 0 ? 'PASS' : 'FAIL'} | ${passed}/${r.journeys.length} | ${r.findings.length} |`
+      `| Runtime: \`${r.runtime}\` (${r.mode ?? 'self-hosted'}) | ${r.completed && r.findings.length === 0 ? 'PASS' : 'FAIL'} | ${passed}/${r.journeys.length} | ${r.findings.length} |`
     );
   }
 

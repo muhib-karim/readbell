@@ -79,6 +79,7 @@ export interface RuntimeParitySnapshot {
 export interface RuntimeAgentReport {
   kind: 'runtime';
   runtime: string;
+  mode?: 'self-hosted' | 'hosted-public';
   base_url: string;
   completed: boolean;
   journeys: JourneyResult[];

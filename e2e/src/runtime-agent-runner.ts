@@ -94,6 +94,7 @@ async function main() {
   const report: RuntimeAgentReport = {
     kind: 'runtime',
     runtime,
+    mode: 'self-hosted',
     base_url: baseUrl,
     completed: false,
     journeys: [],
@@ -163,6 +164,8 @@ async function main() {
     },
   };
 
+  let isHostedPublic = false;
+
   try {
     // Journey A: Blind Cold-Start Discovery & Onboarding
     await runJourney('cold-start-discovery', async () => {
@@ -172,10 +175,13 @@ async function main() {
         llms_txt?: string;
         skill_md?: string;
         mcp?: string;
+        registration?: string;
       };
       if (!rootJson.llms_txt || !rootJson.skill_md || !rootJson.mcp) {
         throw new Error('Root discovery document missing llms_txt, skill_md, or mcp URL');
       }
+      isHostedPublic = rootJson.registration === 'bounded_public';
+      report.mode = isHostedPublic ? 'hosted-public' : 'self-hosted';
 
       const llmsText = await fetch(rootJson.llms_txt).then((r) => r.text());
       snapshot.llms_discoverable =
@@ -200,6 +206,220 @@ async function main() {
       }
     });
 
+    if (isHostedPublic) {
+      let hostedApiKey = '';
+
+      // Journey B (Hosted Public): Strict 14-request budget (<16/60s rate limit) across API + MCP
+      await runJourney('hosted-public-lifecycle-and-security', async () => {
+        const regRes = await fetch(`${baseUrl}/v1/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label: `agent-${runtime}` }),
+        });
+        if (regRes.status !== 201) {
+          throw new Error(`POST /v1/register returned ${regRes.status}`);
+        }
+        const reg = (await regRes.json()) as { api_key: string; account_id: string };
+        hostedApiKey = reg.api_key;
+
+        const unauthTrack = await fetch(`${baseUrl}/v1/track`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: 'hello' }),
+        });
+        snapshot.error_status_codes.unauthorized_track = unauthTrack.status;
+        if (unauthTrack.status !== 401) {
+          throw new Error(`Expected 401 for unauthenticated POST /v1/track, got ${unauthTrack.status}`);
+        }
+
+        const unapprovedAlert = await fetch(`${baseUrl}/v1/alerts`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${hostedApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            channel: 'webhook',
+            destination: 'https://callbacks.example.test/hook',
+          }),
+        });
+        snapshot.error_status_codes.bad_telegram_alert = unapprovedAlert.status;
+        if (unapprovedAlert.status !== 403) {
+          throw new Error(`Expected 403 for unapproved hosted webhook alert, got ${unapprovedAlert.status}`);
+        }
+
+        const wrapRes = await fetch(`${baseUrl}/v1/track`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${hostedApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            html: '<p>Hi <a href="https://example.com/pricing">pricing</a></p>',
+            recipient_hint: 'alice@example.com',
+            subject: 'Hosted E2E Proposal',
+            provider_hint: 'proton',
+          }),
+        });
+        if (wrapRes.status !== 201) {
+          throw new Error(`POST /v1/track returned ${wrapRes.status}`);
+        }
+        const email1 = (await wrapRes.json()) as {
+          email_id: string;
+          tracked_html: string;
+          tracked_links: unknown[];
+        };
+        const wrapTime = Date.now();
+        if (email1.tracked_links.length !== 0) {
+          throw new Error(`Expected 0 rewritten links in hosted_public mode without clickOrigins, got ${email1.tracked_links.length}`);
+        }
+        if (!email1.tracked_html.includes(`/p/${email1.email_id}.gif`)) {
+          throw new Error('Hosted tracked_html missing tracking pixel URL');
+        }
+
+        const chromeUa =
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36';
+
+        // +0s self_open + Apple MPP + Security Scanner (/p/ uses separate pixel limiter)
+        const px0 = await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+          headers: { 'User-Agent': chromeUa },
+        });
+        snapshot.gif_status = px0.status;
+        snapshot.gif_bytes_length = new Uint8Array(await px0.arrayBuffer()).byteLength;
+        snapshot.gif_cache_control = px0.headers.get('cache-control') ?? '';
+
+        await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+          headers: { 'User-Agent': 'Mozilla/5.0', Via: '1.1 icloud-mail-proxy' },
+        });
+        await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+          headers: { 'User-Agent': 'Microsoft Office SafeLinks/1.0' },
+        });
+
+        const remainingWait = Math.max(0, 21_500 - (Date.now() - wrapTime));
+        if (remainingWait > 0) {
+          await sleep(remainingWait);
+        }
+
+        // Real human open after selfOpenWindowSec
+        await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+          headers: { 'User-Agent': chromeUa },
+        });
+
+        const humanEventsRes = await fetch(
+          `${baseUrl}/v1/events?human_only=true`,
+          { headers: { Authorization: `Bearer ${hostedApiKey}` } }
+        ).then((r) => r.json()) as { events: Array<{ classification: string }> };
+
+        const allEventsRes = await fetch(
+          `${baseUrl}/v1/events?human_only=false`,
+          { headers: { Authorization: `Bearer ${hostedApiKey}` } }
+        ).then((r) => r.json()) as { events: Array<{ classification: string }> };
+
+        snapshot.human_only_classifications = Array.from(
+          new Set(humanEventsRes.events.map((e) => e.classification))
+        ).sort();
+        snapshot.all_classifications = Array.from(
+          new Set(allEventsRes.events.map((e) => e.classification))
+        ).sort();
+
+        if (!snapshot.human_only_classifications.includes('human_likely')) {
+          throw new Error(`Expected human_likely event, got ${JSON.stringify(snapshot.human_only_classifications)}`);
+        }
+
+        const repliedRes = await fetch(`${baseUrl}/v1/emails/${email1.email_id}/replied`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${hostedApiKey}` },
+        });
+        if (!repliedRes.ok) {
+          throw new Error(`POST /v1/emails/${email1.email_id}/replied returned ${repliedRes.status}`);
+        }
+      });
+
+      // Journey C (Hosted Public): Streamable HTTP MCP Bearer-header enforcement (4 calls, total API calls = 14 < 16 limit)
+      await runJourney('hosted-mcp-streamable-http-journey', async () => {
+        if (!hostedApiKey) {
+          throw new Error('Missing hosted account key from Journey B');
+        }
+        const mcpPost = async (body: unknown, bearer?: string) => {
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+          };
+          if (bearer) headers.Authorization = `Bearer ${bearer}`;
+          return fetch(`${baseUrl}/mcp`, {
+            method: 'POST',
+            headers,
+            body: typeof body === 'string' ? body : JSON.stringify(body),
+          });
+        };
+
+        const listRes = await mcpPost({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/list',
+        }).then((r) => r.json()) as { result: { tools: Array<{ name: string }> } };
+        snapshot.mcp_tools = listRes.result.tools.map((t) => t.name).sort();
+        if (snapshot.mcp_tools.length !== 6) {
+          throw new Error(`Expected 6 MCP tools, got ${snapshot.mcp_tools.length}`);
+        }
+
+        const wrapMcp = await mcpPost(
+          {
+            jsonrpc: '2.0',
+            id: 2,
+            method: 'tools/call',
+            params: {
+              name: 'readbell_wrap_email',
+              arguments: {
+                text: 'MCP hosted test',
+                track_clicks: false,
+              },
+            },
+          },
+          hostedApiKey
+        ).then((r) => r.json()) as {
+          result: { isError?: boolean; structuredContent?: { email_id: string; tracked_html: string } };
+        };
+        const emailId = wrapMcp.result.structuredContent?.email_id;
+        if (!emailId || !wrapMcp.result.structuredContent?.tracked_html.includes(`/p/${emailId}.gif`)) {
+          throw new Error('Hosted MCP readbell_wrap_email failed with Bearer header');
+        }
+
+        const statusMcp = await mcpPost(
+          {
+            jsonrpc: '2.0',
+            id: 3,
+            method: 'tools/call',
+            params: {
+              name: 'readbell_get_email_status',
+              arguments: { email_id: emailId },
+            },
+          },
+          hostedApiKey
+        ).then((r) => r.json()) as {
+          result: { isError?: boolean; structuredContent?: { email_id: string } };
+        };
+        if (statusMcp.result.structuredContent?.email_id !== emailId) {
+          throw new Error('Hosted MCP readbell_get_email_status mismatched email_id');
+        }
+
+        // Security check: hosted mode MUST reject api_key in arguments when Bearer header is absent
+        const argKeyRejected = await mcpPost({
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'tools/call',
+          params: {
+            name: 'readbell_wrap_email',
+            arguments: {
+              api_key: hostedApiKey,
+              text: 'Should be rejected without Bearer header',
+            },
+          },
+        }).then((r) => r.json()) as { result?: { isError?: boolean } };
+        if (argKeyRejected.result?.isError !== true) {
+          throw new Error('Hosted MCP unexpectedly accepted api_key argument without Bearer header');
+        }
+      });
+    } else {
     // Journey B: Multi-provider REST + noise filter + webhooks + timeouts + error recovery
     await runJourney('rest-lifecycle-noise-webhooks-and-timeouts', async () => {
       const regRes = await fetch(`${baseUrl}/v1/register`, {
@@ -571,6 +791,7 @@ async function main() {
           );
         }
       });
+    }
     }
 
     report.parity = snapshot;

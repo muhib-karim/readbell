@@ -79,7 +79,7 @@
           <a href="#workbench">Setup</a>
           <a href="#signals" class="nav-hide-xs">Signals</a>
           <a href="#compare">Compare</a>
-          <a href="#hosting" class="nav-hide-xs">Host</a>
+          <a href="#hosting" class="nav-hide-xs">Pricing</a>
           <a
             href="https://github.com/muhib-karim/readbell"
             target="_blank"
@@ -170,7 +170,7 @@
                       </button>
                       <span class="copy-tip" role="status"></span>
                     </span>
-                    <pre class="code-well" tabindex="0"><code id="code-prompt">Read https://muhib-karim.github.io/<wbr>readbell/<wbr>llms.txt and connect my readBell server at https://your-worker.workers.dev. Self-register, wrap outgoing HTML emails, and notify me on human opens.</code></pre>
+                    <pre class="code-well" tabindex="0"><code id="code-prompt">Read https://muhib-karim.github.io/<wbr>readbell/<wbr>llms.txt and connect my readBell server at https://readbell.muhibkarim.me. Self-register, wrap outgoing HTML emails, and notify me on human opens.</code></pre>
                   </div>
                 </div>
               </div>
@@ -208,7 +208,7 @@
                     <pre class="code-well" tabindex="0"><code id="code-mcp">{
   "mcpServers": {
     "readbell": {
-      "url": "https://your-worker.workers.dev/mcp"
+      "url": "https://readbell.muhibkarim.me/mcp"
     }
   }
 }</code></pre>
@@ -246,9 +246,9 @@
                       </button>
                       <span class="copy-tip" role="status"></span>
                     </span>
-                    <pre class="code-well" tabindex="0"><code id="code-rest">curl -s -X POST https://your-worker.workers.dev/v1/register -d '{"label":"instinct"}'
+                    <pre class="code-well" tabindex="0"><code id="code-rest">curl -s -X POST https://readbell.muhibkarim.me/v1/register -d '{"label":"instinct"}'
 
-curl -s -X POST https://your-worker.workers.dev/v1/track \
+curl -s -X POST https://readbell.muhibkarim.me/v1/track \
   -H "Authorization: Bearer rb_live_..." \
   -H "Content-Type: application/json" \
   -d '{"text":"Proposal: https://example.com/q3","recipient_hint":"alice@example.com"}'</code></pre>
@@ -508,12 +508,15 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
 
       <section class="section" id="hosting">
         <div class="container">
-          <h2>Deploy or support</h2>
+          <h2>Start free or go Pro</h2>
           <div class="host-split">
             <div class="host-col">
-              <h3>Self-host free</h3>
+              <div class="plan-head">
+                <h3>Free &amp; Self-host</h3>
+                <span class="plan-price">$0</span>
+              </div>
               <p>
-                Run on Cloudflare Workers (100k req/day) or Docker.
+                Use readbell.muhibkarim.me free, or self-host on Cloudflare / Docker.
               </p>
               <a
                 class="link-action"
@@ -524,18 +527,23 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 Deploy to Cloudflare
               </a>
             </div>
-            <div class="host-col">
-              <h3>Pro Cloud &amp; support</h3>
+            <div class="host-col host-col-featured">
+              <div class="plan-head">
+                <h3>readBell Pro</h3>
+                <span class="plan-price">$9/mo</span>
+              </div>
               <p>
-                Managed hosting coming soon. Support open-source development.
+                Higher limits, approved signed webhooks, and custom tracking domain.
               </p>
+              <!-- STRIPE_PRO_CHECKOUT_URL: Instinct replaces href with live buy.stripe.com link -->
               <a
-                class="link-action"
+                id="btn-buy-pro"
+                class="btn-primary"
                 href="https://buymeacoffee.com/muhib.karim"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Buy Me a Coffee
+                Get readBell Pro
               </a>
             </div>
           </div>
