@@ -179,7 +179,7 @@ const SCENARIOS = {
   human: {
     tone: 'accent',
     status: 'Classified signal: human_likely (high confidence)',
-    push: 'Telegram + ntfy / "Q3 Proposal" (alice@example.com) opened [high confidence, desktop, open #1]',
+    push: 'Telegram + ntfy -> "Q3 Proposal" opened (desktop, #1)',
     json: {
       event: 'email.opened',
       classification: 'human_likely',
@@ -195,7 +195,7 @@ const SCENARIOS = {
   mpp: {
     tone: 'muted',
     status: 'Classified signal: apple_mpp_prefetch (suppressed from alerts)',
-    push: 'Suppressed / human_only alert rules filter Apple Mail Privacy Protection preloads so your phone stays silent.',
+    push: 'Suppressed -> Apple MPP preload filtered out',
     json: {
       event: 'email.opened',
       classification: 'apple_mpp_prefetch',
@@ -209,7 +209,7 @@ const SCENARIOS = {
   scanner: {
     tone: 'muted',
     status: 'Classified signal: security_scanner (suppressed from alerts)',
-    push: 'Suppressed / Microsoft Safe Links and Proofpoint prefetches are logged for audit without waking your agent.',
+    push: 'Suppressed -> Security link scanner ignored',
     json: {
       event: 'email.opened',
       classification: 'security_scanner',
@@ -223,7 +223,7 @@ const SCENARIOS = {
   reopened: {
     tone: 'amber',
     status: 'Follow-up trigger: email.reopened_after_silence',
-    push: 'Agent Webhook + Telegram / "Q3 Proposal" (alice@example.com) reopened after 74h of silence',
+    push: 'Webhook + Telegram -> "Q3 Proposal" reopened after 74h',
     json: {
       event: 'email.reopened_after_silence',
       classification: 'human_likely',
@@ -238,7 +238,7 @@ const SCENARIOS = {
   timeout: {
     tone: 'amber',
     status: 'Follow-up trigger: email.unopened_timeout',
-    push: 'Agent Wakeup / "Q3 Proposal" (alice@example.com) still unopened and unanswered after 72h',
+    push: 'Agent wakeup -> "Q3 Proposal" unopened after 72h',
     json: {
       event: 'email.unopened_timeout',
       classification: 'human_likely',
