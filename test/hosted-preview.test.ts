@@ -42,7 +42,7 @@ describe('Readbell hosted preview policies', () => {
     expect((await (await mcp('readbell_register')).json() as any).result.isError).toBe(true);
     const permitted = await (await mcp('readbell_register', {label:'test'}, invitation())).json() as any;
     expect(permitted.result.structuredContent.api_key).toMatch(/^rb_live_/);
-    expect(await (await app.request('/health')).json()).toMatchObject({ok:true, service:'readbell'});
+    expect(await (await app.request('/health')).json()).toMatchObject({ok:true, service:'readBell'});
     expect(await (await app.request('/llms.txt')).text()).toContain('alerts are disabled');
     expect(await (await app.request('/mcp')).json()).toMatchObject({registration:'invite_only', outbound_alerts:false});
   });

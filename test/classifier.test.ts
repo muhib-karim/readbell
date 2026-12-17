@@ -49,6 +49,12 @@ describe('classifyHit', () => {
     }
   });
 
+  it('treats Outlook mobile as a mail client, while Safe Links still matches scanners', () => {
+    const input = {nowMs:createdAt + 120_000,emailCreatedAtMs:createdAt};
+    expect(classifyHit({...input,userAgent:'Outlook-iOS-Android/1.0'})).toMatchObject({classification:'human_likely',device:'mobile'});
+    expect(classifyHit({...input,userAgent:'Outlook-iOS-Android SafeLinks'}).classification).toBe('security_scanner');
+  });
+
   it('flags opens within the 20s self-open grace window as self_open', () => {
     const res = classifyHit({
       userAgent:
