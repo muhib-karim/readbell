@@ -94,9 +94,9 @@
     <main id="top">
       <section class="hero">
         <div class="container hero-inner">
-          <h1>Know when your agent's emails get read.</h1>
+          <h1>Email tracking for AI agents.</h1>
           <p class="hero-copy">
-            Open tracking, Apple MPP and bot filtering, instant push alerts, and 72h follow-up triggers across Gmail, Yahoo, Proton, Composio, and SMTP.
+            Open tracking, bot filtering, and push alerts for any mailbox.
           </p>
           <div class="hero-action">
             <a class="btn-primary" href="#workbench">Connect your agent</a>
@@ -148,7 +148,7 @@
                 <div class="panel-inner">
                   <div class="panel-meta">
                     <span class="panel-desc">
-                      Paste this prompt into Instinct, GrokBot, Claude, ChatGPT, or Harness after deploying your endpoint.
+                      Paste into any AI agent.
                     </span>
                   </div>
                   <div class="code-stage">
@@ -170,7 +170,7 @@
                       </button>
                       <span class="copy-tip" role="status"></span>
                     </span>
-                    <pre class="code-well" tabindex="0"><code id="code-prompt">Read https://muhib-karim.github.io/<wbr>readbell/<wbr>llms.txt and connect my readBell server at https://your-worker.workers.dev. Self-register once, wrap my outgoing emails before sending with HTML enabled, and notify me on human opens or 72h follow-ups.</code></pre>
+                    <pre class="code-well" tabindex="0"><code id="code-prompt">Read https://muhib-karim.github.io/<wbr>readbell/<wbr>llms.txt and connect my readBell server at https://your-worker.workers.dev. Self-register, wrap outgoing HTML emails, and notify me on human opens.</code></pre>
                   </div>
                 </div>
               </div>
@@ -183,7 +183,7 @@
                 <div class="panel-inner">
                   <div class="panel-meta">
                     <span class="panel-desc">
-                      Streamable HTTP MCP server for Claude, ChatGPT, Cursor, and Harness. Zero OAuth wall; agent calls readbell_register on first use.
+                      Streamable HTTP endpoint — zero OAuth.
                     </span>
                   </div>
                   <div class="code-stage">
@@ -224,7 +224,7 @@
                 <div class="panel-inner">
                   <div class="panel-meta">
                     <span class="panel-desc">
-                      Use REST directly in the same turn without restarting your agent harness.
+                      Direct REST calls — no harness restart.
                     </span>
                   </div>
                   <div class="code-stage">
@@ -251,7 +251,7 @@
 curl -s -X POST https://your-worker.workers.dev/v1/track \
   -H "Authorization: Bearer rb_live_..." \
   -H "Content-Type: application/json" \
-  -d '{"text":"Proposal link: https://example.com/q3","recipient_hint":"alice@example.com","subject":"Q3 Proposal","provider_hint":"proton"}'</code></pre>
+  -d '{"text":"Proposal: https://example.com/q3","recipient_hint":"alice@example.com"}'</code></pre>
                   </div>
                 </div>
               </div>
@@ -264,7 +264,7 @@ curl -s -X POST https://your-worker.workers.dev/v1/track \
                 <div class="panel-inner">
                   <div class="panel-meta">
                     <span class="panel-desc">
-                      Runs inside Cloudflare Workers + D1 free tier (100,000 requests per day, cron timeout checks, global HTTPS).
+                      Free Cloudflare Workers + D1 tier.
                     </span>
                   </div>
                   <div class="code-stage">
@@ -303,7 +303,7 @@ npm run cf:deploy</code></pre>
                 <div class="panel-inner">
                   <div class="panel-meta">
                     <span class="panel-desc">
-                      Self-host on any VPS with Node 24 built-in SQLite (zero external database required).
+                      Self-host with Node 24 built-in SQLite.
                     </span>
                   </div>
                   <div class="code-stage">
@@ -337,9 +337,9 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
 
       <section class="section" id="signals">
         <div class="container">
-          <h2>Filter bots before your agent acts</h2>
+          <h2>Filter bots automatically</h2>
           <p class="section-lead">
-            Raw tracking pixels trigger false follow-ups on Apple Mail privacy preloads and corporate link scanners. readBell scores every hit and only wakes your agent on real engagement.
+            Human opens trigger alerts. Apple MPP and scanners stay silent.
           </p>
           <div class="split-simulator">
             <div class="sim-controls-col">
@@ -356,8 +356,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                   tabindex="0"
                   data-scenario="human"
                 >
-                  <span class="scenario-title">Human open (direct)</span>
-                  <span class="scenario-note">High confidence recipient read</span>
+                  <span class="scenario-title">Human open</span>
+                  <span class="scenario-note">Direct recipient read</span>
                 </button>
                 <button
                   type="button"
@@ -368,7 +368,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                   data-scenario="mpp"
                 >
                   <span class="scenario-title">Apple MPP prefetch</span>
-                  <span class="scenario-note">Suppressed from human alerts</span>
+                  <span class="scenario-note">Suppressed</span>
                 </button>
                 <button
                   type="button"
@@ -378,8 +378,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                   tabindex="-1"
                   data-scenario="scanner"
                 >
-                  <span class="scenario-title">Security link scanner</span>
-                  <span class="scenario-note">Defender / Proofpoint bot suppressed</span>
+                  <span class="scenario-title">Security scanner</span>
+                  <span class="scenario-note">Bot suppressed</span>
                 </button>
                 <button
                   type="button"
@@ -389,8 +389,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                   tabindex="-1"
                   data-scenario="reopened"
                 >
-                  <span class="scenario-title">Re-opened after 3 days</span>
-                  <span class="scenario-note">Fires email.reopened_after_silence</span>
+                  <span class="scenario-title">Re-opened</span>
+                  <span class="scenario-note">After 24h+ silence</span>
                 </button>
                 <button
                   type="button"
@@ -400,8 +400,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                   tabindex="-1"
                   data-scenario="timeout"
                 >
-                  <span class="scenario-title">72h unopened follow-up</span>
-                  <span class="scenario-note">Wakes agent to draft a check-in</span>
+                  <span class="scenario-title">72h timeout</span>
+                  <span class="scenario-note">Unopened follow-up</span>
                 </button>
               </div>
             </div>
@@ -415,7 +415,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 </div>
                 <pre class="code-well sim-json" tabindex="0"><code id="sim-json-output"></code></pre>
                 <div class="sim-dispatch">
-                  <span class="sim-dispatch-title">Telegram / ntfy.sh / agent push</span>
+                  <span class="sim-dispatch-title">Push output</span>
                   <p class="sim-dispatch-body" id="sim-push-output"></p>
                 </div>
               </div>
@@ -426,30 +426,30 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
 
       <section class="section" id="capabilities">
         <div class="container">
-          <h2>Built for personal agent stacks</h2>
+          <h2>Built for agent workflows</h2>
           <div class="cap-grid">
             <div class="cap-cell">
-              <h3>Works with any mail provider</h3>
+              <h3>Any mailbox</h3>
               <p>
-                Agents connect readBell alongside Composio, Gmail, Yahoo Mail, Proton Mail Bridge, Outlook, or raw SMTP. Zero OAuth walls and zero email passwords shared.
+                Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.
               </p>
             </div>
             <div class="cap-cell">
-              <h3>Instant phone and agent push</h3>
+              <h3>Bot filtering</h3>
               <p>
-                Bring back mobile read notifications without locking into a single vendor. Route human-filtered alerts directly to Telegram, ntfy.sh, Discord, Slack, or signed webhooks.
+                Drops Apple MPP preloads and corporate link scanners.
               </p>
             </div>
             <div class="cap-cell">
-              <h3>Follow-up triggers on autopilot</h3>
+              <h3>Instant push</h3>
               <p>
-                Emit structured events when a recipient re-opens a proposal days later, clicks a pricing link, opens three times in 30 minutes, or leaves an email unopened past 72 hours.
+                Telegram, ntfy, Discord, Slack, or signed webhooks.
               </p>
             </div>
             <div class="cap-cell">
-              <h3>Zero message body storage</h3>
+              <h3>Private by design</h3>
               <p>
-                Outgoing HTML and plain text are instrumented strictly in memory and returned immediately. readBell stores only opaque tracking IDs, optional hints, and telemetry events.
+                Bodies stay in memory and are never stored.
               </p>
             </div>
           </div>
@@ -464,52 +464,40 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
               <thead>
                 <tr>
                   <th scope="col">Product</th>
-                  <th scope="col">License</th>
                   <th scope="col">Providers</th>
                   <th scope="col">Free tier</th>
-                  <th scope="col">Bot filter</th>
-                  <th scope="col">Push &amp; timeouts</th>
+                  <th scope="col">Alerts &amp; filter</th>
                 </tr>
               </thead>
               <tbody>
                 <tr class="row-highlight">
                   <td><strong>readBell</strong></td>
-                  <td>MIT open source</td>
-                  <td>Any (Gmail, Yahoo, Proton, Composio, SMTP)</td>
-                  <td>$0 self-host forever</td>
-                  <td class="cell-accent">Yes</td>
-                  <td class="cell-accent">Telegram, ntfy, Webhook + 72h</td>
+                  <td>Any</td>
+                  <td>$0 self-host</td>
+                  <td class="cell-accent">Bot filter + push</td>
                 </tr>
                 <tr>
                   <td>didtheyopen</td>
-                  <td>Closed source</td>
                   <td>Any</td>
-                  <td>25 emails trial ($9/mo+)</td>
-                  <td>Yes</td>
-                  <td>Webhook + feed</td>
+                  <td>25 trial ($9/mo)</td>
+                  <td>Webhooks + filter</td>
                 </tr>
                 <tr>
                   <td>openedyet</td>
-                  <td>Closed source</td>
                   <td>Any</td>
                   <td>Beta only</td>
-                  <td>Yes</td>
-                  <td>Agent polling</td>
+                  <td>Polling + filter</td>
                 </tr>
                 <tr>
                   <td>Mailsuite MCP</td>
-                  <td>Closed source</td>
                   <td>Gmail only</td>
-                  <td>1st open + watermark</td>
-                  <td>Basic</td>
+                  <td>1st open only</td>
                   <td>App push</td>
                 </tr>
                 <tr>
                   <td>MailTrackMCP</td>
-                  <td>Open source</td>
                   <td>Any</td>
-                  <td>Self-host only</td>
-                  <td>Basic</td>
+                  <td>Self-host</td>
                   <td>Pull only</td>
                 </tr>
               </tbody>
@@ -520,12 +508,12 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
 
       <section class="section" id="hosting">
         <div class="container">
-          <h2>Open core, deploy free or support the project</h2>
+          <h2>Deploy or support</h2>
           <div class="host-split">
             <div class="host-col">
-              <h3>Self-hosted ($0 forever)</h3>
+              <h3>Self-host free</h3>
               <p>
-                Deploy the exact MIT-licensed engine onto your own Cloudflare Workers account (100,000 requests/day free) or any Docker VM using built-in SQLite.
+                Run on Cloudflare Workers (100k req/day) or Docker.
               </p>
               <a
                 class="link-action"
@@ -533,13 +521,13 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Deploy to Cloudflare Workers
+                Deploy to Cloudflare
               </a>
             </div>
             <div class="host-col">
-              <h3>Managed Pro Cloud &amp; support</h3>
+              <h3>Pro Cloud &amp; support</h3>
               <p>
-                A zero-setup Pro Cloud tier is on the roadmap with custom tracking domains, tracked PDF attachments, and managed multi-agent alert routing. If the open-source release helps your stack today, consider tipping development.
+                Managed hosting coming soon. Support open-source development.
               </p>
               <a
                 class="link-action"
