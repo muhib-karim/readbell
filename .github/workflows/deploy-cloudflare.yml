@@ -3,6 +3,14 @@ name: Deploy to Cloudflare Workers
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: "Deploy the Worker or attach only its branded custom domain"
+        required: true
+        default: deploy
+        type: choice
+        options:
+          - deploy
+          - attach_branded_domain
       public_base_url:
         description: "Exact Readbell Pro Workers URL or already provisioned Pro custom domain"
         required: true
@@ -14,7 +22,7 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim'
+    if: github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim' && inputs.operation == 'deploy'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -139,3 +147,107 @@ jobs:
           echo "$llms" | grep -q 'Readbell'
           mcp=$(curl -fsS "${base}/mcp")
           echo "$mcp" | jq -e '.name == "readbell" and .registration == "bounded_public"'
+
+  attach_readbell_domain:
+    if: github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim' && inputs.operation == 'attach_branded_domain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check and attach only the readBell hostname
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ZONE: ${{ secrets.CLOUDFLARE_READBELL_ZONE_ID }}
+          REQUESTED_URL: ${{ inputs.public_base_url }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import shutil
+          import subprocess
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          host = 'readbell.muhibkarim.me'
+          zone_name = 'muhibkarim.me'
+          worker = 'readbell'
+          authorities = {'nina.ns.cloudflare.com', 'ricardo.ns.cloudflare.com'}
+          account = os.environ.get('CF_ACCOUNT', '').strip()
+          zone = os.environ.get('CF_ZONE', '').strip()
+          token = os.environ.get('CF_TOKEN', '').strip()
+          if os.environ.get('REQUESTED_URL') != f'https://{host}':
+              raise SystemExit('Select the exact branded readBell HTTPS URL for attach mode.')
+          if not token or not all(re.fullmatch(r'[0-9a-f]{32}', i) for i in (account, zone)):
+              raise SystemExit('Missing or invalid Cloudflare attachment configuration.')
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+          endpoint = f'https://api.cloudflare.com/client/v4/accounts/{account}/workers/domains'
+
+          def api(method, stage, query='', body=None):
+              request = urllib.request.Request(
+                  endpoint + query,
+                  data=None if body is None else json.dumps(body).encode('utf-8'),
+                  method=method,
+                  headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json', 'Accept': 'application/json'},
+              )
+              try:
+                  with opener.open(request, timeout=12) as response:
+                      value = json.loads(response.read(1024 * 1024))
+              except urllib.error.HTTPError as error:
+                  raise SystemExit(f'{stage} stopped: Cloudflare returned HTTP {error.code}. No retry.') from None
+              except (OSError, ValueError):
+                  raise SystemExit(f'{stage} stopped: Cloudflare response unavailable. No retry.') from None
+              if not isinstance(value, dict) or value.get('success') is not True:
+                  raise SystemExit(f'{stage} stopped: Cloudflare did not confirm success.')
+              return value
+
+          def dns(*args):
+              try:
+                  return subprocess.run(['dig', *args, '+time=4', '+tries=1'], timeout=6, text=True,
+                                        capture_output=True, check=True).stdout
+              except (OSError, subprocess.SubprocessError):
+                  raise SystemExit('DNS check unavailable; no domain attachment attempted.') from None
+
+          if not shutil.which('dig'):
+              raise SystemExit('DNS client unavailable; no domain attachment attempted.')
+          delegation = {line.strip().lower().rstrip('.') for line in dns(zone_name, 'NS', '+short').splitlines() if line.strip()}
+          if delegation != authorities:
+              raise SystemExit('Zone delegation did not match the verified Cloudflare nameservers.')
+
+          query = '?' + urllib.parse.urlencode({'hostname': host})
+          existing = api('GET', 'Worker domain check', query)
+          page = existing.get('result_info') or {}
+          if existing.get('result') != [] or not isinstance(page, dict) or page.get('cursor') or page.get('total_count', 0) != 0:
+              raise SystemExit('Existing Worker domain or uncertain list result; attachment not attempted.')
+          print('Exact hostname has no existing Worker domain binding.')
+
+          for authority in sorted(authorities):
+              for record in ('A', 'AAAA', 'CNAME', 'TXT'):
+                  output = dns('@' + authority, host, record, '+norecurse', '+noall', '+comments', '+authority')
+                  flags = re.search(r'^;; flags: ([^;]+);', output, re.MULTILINE)
+                  if (not re.search(r'\bstatus: NXDOMAIN,', output) or not flags or 'aa' not in flags.group(1).split()
+                          or not re.search(r'\bANSWER: 0,', output)
+                          or not re.search(r'^muhibkarim\.me\.\s+\d+\s+IN\s+SOA\b', output, re.MULTILINE | re.IGNORECASE)):
+                      raise SystemExit(f'Authoritative DNS did not establish NXDOMAIN for {record}; attachment not attempted.')
+          print('Both authoritative nameservers confirmed an empty DNS node for A, AAAA, CNAME and TXT.')
+
+          attached = api('PUT', 'Attach readBell custom domain', body={
+              'hostname': host,
+              'service': worker,
+              'zone_id': zone,
+              'zone_name': zone_name,
+              'override_existing_origin': False,
+              'override_existing_dns_record': False,
+          }).get('result')
+          if not isinstance(attached, dict) or any(attached.get(k) != v for k, v in {
+              'hostname': host, 'service': worker, 'zone_id': zone,
+          }.items()):
+              raise SystemExit('Cloudflare response did not confirm the expected attachment. Check state before any retry.')
+          print(f'Cloudflare confirmed the custom domain attachment for {host}.')
+          PY
