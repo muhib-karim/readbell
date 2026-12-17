@@ -1,15 +1,17 @@
 export function renderLlmsTxt(baseUrl: string, hosted?: 'preview' | 'public'): string {
   const clean = baseUrl.replace(/\/+$/, '');
-  if (hosted === 'public') return `# Readbell hosted
+  if (hosted === 'public') return `# readBell hosted quickstart
 
 Base URL: ${clean}
-Remote MCP: ${clean}/mcp
-Service uses bounded public registration and bearer account keys. Changes and
-reads are account-scoped. Use tracking only for authorized mail. Open signals
-are estimates. Configuring signed outbound webhooks or click redirect destinations
-requires operator approval for that account. Other notification channels remain
-in the self-hosted distribution. Tracking records expire after 30 days and hosted
-accounts expire after 90 days. Never include private URLs or keys in shared files.
+Remote MCP (Streamable HTTP): ${clean}/mcp
+Step-by-step examples: ${clean}/SKILL.md
+
+1. Register once with \`POST /v1/register\` and JSON \`{"label":"my-agent"}\`, or call the MCP tool \`readbell_register\`. Save the returned \`api_key\` in your private credential store. Do not create a new account for every email.
+2. For authenticated REST and MCP requests use \`Authorization: Bearer <api_key>\`. On hosted MCP, do not put the key in tool arguments or the URL.
+3. Wrap an authorized outgoing message with \`POST /v1/track\` or \`readbell_wrap_email\`. Pass \`text\` or \`html\`; start with \`track_clicks: false\`. Save the returned \`email_id\`. If you are authorized to send, send the returned \`tracked_html\` as HTML through your existing mail provider (for clients that use it, set \`is_html: true\`). readBell does not send the email for you.
+4. Read status with \`GET /v1/emails/<email_id>\` or \`readbell_get_email_status\`. When you observe a reply, call \`POST /v1/emails/<email_id>/replied\` or \`readbell_mark_replied\` so it is no longer treated as unanswered.
+
+Access is scoped to your account. Open signals are estimates. Use tracking only for authorized mail. Signed outbound webhooks and click-redirect destinations require operator approval for your account. Other notification channels are self-hosted only. If a usage limit returns HTTP 429, wait before retrying. Tracking records expire after 30 days and hosted accounts after 90 days.
 `;
   if (hosted) return `# Readbell hosted preview
 
@@ -59,16 +61,60 @@ Repository: https://github.com/muhib-karim/readbell
 
 export function renderSkillMd(baseUrl: string, hosted?: 'preview' | 'public'): string {
   const clean = baseUrl.replace(/\/+$/, '');
-  if (hosted === 'public') return `# Readbell hosted
+  if (hosted === 'public') return `# readBell hosted setup for agents
 
-Base URL: ${clean}
-Remote MCP: ${clean}/mcp
-Service uses bounded public registration and bearer account keys. Changes and
-reads are account-scoped. Use tracking only for authorized mail. Open signals
-are estimates. Configuring signed outbound webhooks or click redirect destinations
-requires operator approval for that account. Other notification channels remain
-in the self-hosted distribution. Tracking records expire after 30 days and hosted
-accounts expire after 90 days. Never include private URLs or keys in shared files.
+Use this guide for the hosted service at ${clean}. For MCP, connect a Streamable HTTP client to \`${clean}/mcp\`. The REST examples below use the same account key.
+
+## 1. Register once
+
+Call the MCP tool \`readbell_register\` with \`{"label":"my-agent"}\`, or send this REST request to the base URL:
+
+\`\`\`http
+POST /v1/register
+Content-Type: application/json
+
+{"label":"my-agent"}
+\`\`\`
+
+Save the returned \`api_key\` in a private credential store. Send \`Authorization: Bearer <api_key>\` on authenticated REST and MCP requests. Do not put the key in MCP tool arguments, URLs, chat or shared files. If your MCP client cannot attach a bearer header, use REST for authenticated calls.
+
+## 2. Wrap an authorized email
+
+Call \`readbell_wrap_email\` with the arguments shown in the JSON below, or use this REST request:
+
+\`\`\`http
+POST /v1/track
+Authorization: Bearer <api_key>
+Content-Type: application/json
+
+{"text":"Thanks for meeting today. Here is the recap we discussed.","track_clicks":false}
+\`\`\`
+
+Save the returned \`email_id\` so you can match signals and replies to the right message. Send the returned \`tracked_html\` as the HTML body through your own email provider, only when you have approval to send and to track that email. Use HTML mode, for example \`is_html: true\` in clients that use that setting. readBell wraps the message; it does not send it.
+
+## 3. Check status and record replies
+
+Read a tracked message with \`readbell_get_email_status\` or the REST request below. Treat opens as estimates, not proof that a person read the message.
+
+\`\`\`http
+GET /v1/emails/<email_id>
+Authorization: Bearer <api_key>
+\`\`\`
+
+When you see a real reply in the mailbox, call \`readbell_mark_replied\` with \`{"email_id":"<email_id>"}\`, or use:
+
+\`\`\`http
+POST /v1/emails/<email_id>/replied
+Authorization: Bearer <api_key>
+\`\`\`
+
+This marks the message as replied so it is not treated as unanswered. Replace \`<email_id>\` with the ID from the wrap response and match it to the original message before writing. Do not infer a reply from an open or click.
+
+## Hosted limits
+
+- Tracking and status are scoped to the account key. Use synthetic content for your first test, and avoid sending real mail until the returned HTML and status look right.
+- Signed outbound webhooks and click-redirect destinations require operator approval for your account. Other notification channels are available in the self-hosted distribution, not here.
+- Wait and try later if the service returns HTTP 429. Tracking records expire after 30 days and hosted accounts after 90 days.
 `;
   if (hosted) return `# Readbell hosted preview
 
