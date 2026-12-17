@@ -136,7 +136,8 @@ a {
   position: sticky;
   top: 0;
   z-index: 40;
-  height: 64px;
+  min-height: 64px;
+  padding-block: 10px;
   border-bottom: 1px solid transparent;
   background-color: transparent;
   transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
@@ -178,6 +179,7 @@ a {
 .site-nav a {
   font-size: var(--text-sm);
   font-weight: 500;
+  line-height: 1.25;
   letter-spacing: 0.01em;
   word-spacing: 0.08em;
   color: var(--muted);

@@ -411,6 +411,7 @@ async function main() {
         );
         const navRects = navLinks.map((el) => {
           const r = el.getBoundingClientRect();
+          const fontSizePx = parseFloat(getComputedStyle(el).fontSize) || 14;
           return {
             text: el.textContent?.trim() ?? '',
             left: r.left,
@@ -418,16 +419,27 @@ async function main() {
             top: r.top,
             bottom: r.bottom,
             height: r.height,
+            maxSingleLineHeight: fontSizePx * 1.9,
           };
         });
         const clippedNav = navRects.filter(
-          (r) => r.left < 0 || r.right > window.innerWidth + 1 || r.height > 40
+          (r) =>
+            r.left < 0 ||
+            r.right > window.innerWidth + 1 ||
+            r.height > r.maxSingleLineHeight
         );
         const brandRect = document
           .querySelector('.brand')
           ?.getBoundingClientRect();
         const navOverlapBrand =
-          brandRect && navRects.some((r) => r.left < brandRect.right - 1);
+          brandRect &&
+          navRects.some((r) => {
+            const overlapX =
+              Math.min(r.right, brandRect.right) - Math.max(r.left, brandRect.left);
+            const overlapY =
+              Math.min(r.bottom, brandRect.bottom) - Math.max(r.top, brandRect.top);
+            return overlapX > 1 && overlapY > 1;
+          });
 
         const overflowingButtons = Array.from(
           document.querySelectorAll('a.btn-primary, a.link-action, button')

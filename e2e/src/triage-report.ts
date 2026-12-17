@@ -206,7 +206,7 @@ function main() {
         `- **[${bug.category.toUpperCase()}] ${bug.title}** (${scopes.map((s) => `\`${s}\``).join(', ')}): ${bug.detail}`
       );
       console.log(
-        `::error title=${escapeAnnotation(`[${scopes.join(', ')}] ${bug.title}`)}::${escapeAnnotation(bug.detail)}`
+        `::error title=${escapeAnnotation(`[${scopes.join(' | ')}] ${bug.title}`)}::${escapeAnnotation(bug.detail)}`
       );
     }
     lines.push('');
