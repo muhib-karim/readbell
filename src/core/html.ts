@@ -165,7 +165,7 @@ export async function instrumentEmail(
     }
   }
 
-  const pixelTag = `<img src="${pixelUrl}" width="1" height="1" alt="" style="display:none;width:1px;height:1px;border:0;opacity:0;" />`;
+  const pixelTag = `<img src="${pixelUrl}" width="1" height="1" alt="" style="width:1px;height:1px;border:0;opacity:0;" />`;
 
   if (/<\/body>/i.test(workingHtml)) {
     workingHtml = workingHtml.replace(/<\/body>/i, `${pixelTag}</body>`);
