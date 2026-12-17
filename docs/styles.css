@@ -781,6 +781,31 @@ tbody tr:last-child td {
   margin-top: auto;
 }
 
+.plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.plan-head h3 {
+  margin: 0;
+}
+
+.plan-price {
+  font-size: var(--text-body);
+  font-weight: 700;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.host-col-featured {
+  border-color: var(--brand-tint-border);
+}
+
 .link-action {
   display: inline-flex;
   align-items: center;
