@@ -1,0 +1,26 @@
+version: 1
+name: readbell-exploratory-qa
+mode: explorer-judge
+fix: false
+publish: false
+
+targets:
+  - name: readbell-project-site
+    type: web
+    url: http://127.0.0.1:4173
+    viewports:
+      - 1440x900
+      - 390x844
+    journeys:
+      - Explore the Readbell project site like a first-time developer looking to connect an AI agent.
+      - Switch across all 5 setup tabs (1-prompt, MCP, REST, Cloudflare, Docker), copy snippets, and verify feedback.
+      - Explore the Signal Simulator scenarios (human, Apple MPP, security scanner, reopened, 72h timeout) and verify JSON + push preview clarity.
+      - Navigate to llms.txt and SKILL.md, return via browser Back, and inspect dark/light mode contrast, horizontal overflow, and keyboard accessibility.
+
+  - name: readbell-api-and-mcp
+    type: api
+    url: http://127.0.0.1:8787
+    journeys:
+      - Perform blind cold-start onboarding starting from GET / and GET /llms.txt.
+      - Register via POST /v1/register, wrap a Proton plain-text email and an HTML email with links, verify pixel GIF and click 302 redirect, and test human_only event filtering.
+      - Exercise Streamable HTTP MCP endpoint /mcp across initialize, tools/list, readbell_register, readbell_wrap_email, readbell_get_email_status, readbell_configure_alerts, and readbell_mark_replied.

@@ -1,0 +1,17 @@
+{
+  "name": "readbell-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloud-only end-user persona and live multi-runtime agentic QA harness for Readbell",
+  "scripts": {
+    "test:web": "tsx src/web-persona-runner.ts",
+    "test:agent": "tsx src/runtime-agent-runner.ts",
+    "triage": "tsx src/triage-report.ts"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "^4.10.1",
+    "@playwright/test": "^1.52.0",
+    "tsx": "^4.19.4"
+  }
+}

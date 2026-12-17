@@ -1,0 +1,284 @@
+name: End-User Cloud QA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: Optional live preview URL for docs site
+        required: false
+        default: ""
+      full_matrix:
+        description: Run extended locale/device matrix
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+concurrency:
+  group: end-user-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      personas: ${{ steps.plan.outputs.personas }}
+    steps:
+      - name: Compute persona matrix
+        id: plan
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.full_matrix }}" = "true" ]; then
+            echo 'personas=["desktop-dark-chromium","desktop-light-firefox","mobile-dark-webkit","mobile-rtl-ar-chromium","a11y-large-text-chromium","degraded-network-chromium","desktop-de-firefox","mobile-ja-webkit"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'personas=["desktop-dark-chromium","desktop-light-firefox","mobile-dark-webkit","mobile-rtl-ar-chromium","a11y-large-text-chromium","degraded-network-chromium"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  web-personas:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        persona: ${{ fromJson(needs.prepare.outputs.personas) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Build Readbell server for real-browser pixel & redirect tests
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install E2E dependencies and Playwright browser
+        working-directory: e2e
+        run: |
+          npm install --no-audit --no-fund
+          case "${{ matrix.persona }}" in
+            *-firefox) BROWSER=firefox ;;
+            *-webkit) BROWSER=webkit ;;
+            *) BROWSER=chromium ;;
+          esac
+          npx playwright install --with-deps "$BROWSER"
+
+      - name: Run persona end-user web & email-render journeys
+        env:
+          PERSONA_ID: ${{ matrix.persona }}
+          PREVIEW_URL: ${{ inputs.preview_url }}
+          READBELL_URL: http://127.0.0.1:18787
+        run: |
+          mkdir -p /tmp/rb-web-e2e e2e/artifacts
+          PORT=18787 DATA_DIR=/tmp/rb-web-e2e PUBLIC_BASE_URL=http://127.0.0.1:18787 ALLOW_LOCAL_WEBHOOKS=true node dist/node.js > /tmp/rb-web-server.log 2>&1 &
+          SRV_PID=$!
+          trap 'kill $SRV_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18787/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          cd e2e
+          npm run test:web
+
+      - name: Upload persona artifacts (report, screenshots, video, trace)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.persona }}
+          path: |
+            e2e/artifacts/web-${{ matrix.persona }}*
+            e2e/artifacts/videos/${{ matrix.persona }}
+          if-no-files-found: warn
+
+  runtime-agent-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime:
+          - cloudflare-workers-d1
+          - node24-sqlite
+          - docker-container
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          cd e2e
+          npm install --no-audit --no-fund
+
+      - name: Execute autonomous agent journeys against ${{ matrix.runtime }}
+        env:
+          RUNTIME_NAME: ${{ matrix.runtime }}
+        run: |
+          mkdir -p e2e/artifacts
+          cleanup() {
+            [ -n "${SRV_PID:-}" ] && kill "$SRV_PID" 2>/dev/null || true
+            [ -n "${SSRF_PID:-}" ] && kill "$SSRF_PID" 2>/dev/null || true
+            docker rm -f rb-e2e >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          if [ "${{ matrix.runtime }}" = "cloudflare-workers-d1" ]; then
+            npx wrangler d1 migrations apply readbell-db --local
+            CI=true npx wrangler dev --port 8788 --ip 127.0.0.1 --show-interactive-dev-session=false --var ALLOW_LOCAL_WEBHOOKS:true --var PUBLIC_BASE_URL:http://127.0.0.1:8788 < /dev/null > /tmp/runtime.log 2>&1 &
+            SRV_PID=$!
+            TARGET_URL="http://127.0.0.1:8788"
+          elif [ "${{ matrix.runtime }}" = "node24-sqlite" ]; then
+            npm run build
+            mkdir -p /tmp/rb-node /tmp/rb-ssrf
+            PORT=18790 DATA_DIR=/tmp/rb-ssrf PUBLIC_BASE_URL=http://127.0.0.1:18790 ALLOW_LOCAL_WEBHOOKS=false node dist/node.js > /tmp/ssrf.log 2>&1 &
+            SSRF_PID=$!
+            PORT=18787 DATA_DIR=/tmp/rb-node PUBLIC_BASE_URL=http://127.0.0.1:18787 ALLOW_LOCAL_WEBHOOKS=true node dist/node.js > /tmp/runtime.log 2>&1 &
+            SRV_PID=$!
+            TARGET_URL="http://127.0.0.1:18787"
+            export SSRF_CHECK_URL="http://127.0.0.1:18790"
+          else
+            docker build -t readbell:e2e .
+            docker run -d --name rb-e2e --network host -e PORT=18789 -e PUBLIC_BASE_URL=http://127.0.0.1:18789 -e ALLOW_LOCAL_WEBHOOKS=true readbell:e2e
+            TARGET_URL="http://127.0.0.1:18789"
+          fi
+
+          READY=0
+          for i in $(seq 1 45); do
+            if curl -sf "$TARGET_URL/health" >/dev/null; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            cat /tmp/runtime.log || true
+            docker logs rb-e2e 2>/dev/null || true
+            exit 1
+          fi
+
+          if [ -n "${SSRF_CHECK_URL:-}" ]; then
+            for i in $(seq 1 30); do
+              if curl -sf "$SSRF_CHECK_URL/health" >/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+          fi
+
+          cd e2e
+          READBELL_URL="$TARGET_URL" npm run test:agent
+          cd ..
+          if [ "${{ matrix.runtime }}" = "docker-container" ]; then
+            docker logs rb-e2e > e2e/artifacts/runtime-docker-container.log 2>&1 || true
+          else
+            cp /tmp/runtime.log "e2e/artifacts/runtime-${{ matrix.runtime }}.log" || true
+          fi
+
+      - name: Upload runtime artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.runtime }}
+          path: |
+            e2e/artifacts/runtime-${{ matrix.runtime }}*
+          if-no-files-found: warn
+
+  triage-and-gate:
+    needs: [prepare, web-personas, runtime-agent-parity]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download all E2E surface artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: e2e/artifacts
+
+      - name: Install triage runner deps
+        working-directory: e2e
+        run: npm install --no-audit --no-fund
+
+      - name: Triage findings and enforce cross-surface parity gate
+        id: triage
+        working-directory: e2e
+        run: |
+          set +e
+          ARTIFACTS_DIR=artifacts npm run triage
+          CODE=$?
+          echo "exit_code=$CODE" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload triaged QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: triaged-qa-report
+          path: |
+            e2e/artifacts/triaged-report.md
+            e2e/artifacts/triaged-report.json
+          if-no-files-found: warn
+
+      - name: Post or update PR QA report comment
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'e2e/artifacts/triaged-report.md';
+            if (!fs.existsSync(path)) return;
+            const marker = '<!-- readbell-end-user-qa-report -->';
+            const body = `${marker}\n${fs.readFileSync(path, 'utf8')}`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 50,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Fail workflow if blocking bugs or incomplete journeys detected
+        if: steps.triage.outputs.exit_code != '0'
+        run: exit ${{ steps.triage.outputs.exit_code }}

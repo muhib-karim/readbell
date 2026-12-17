@@ -1,0 +1,83 @@
+name: LLM Exploratory QA (Bugpatrol)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  exploratory-qa:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'run-llm-qa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Check LLM credentials availability
+        id: creds
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "${OPENROUTER_API_KEY:-}" ] || [ -n "${OPENAI_API_KEY:-}" ] || [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=LLM Exploratory QA Blocked::No LLM API secret (OPENROUTER_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY) is configured in repository Actions secrets."
+            {
+              echo "## LLM Exploratory QA (Bugpatrol) — Blocker"
+              echo ""
+              echo "Autonomous LLM exploratory testing did not run because no model secret is configured."
+              echo ""
+              echo "Add one of \`OPENROUTER_API_KEY\`, \`OPENAI_API_KEY\`, or \`ANTHROPIC_API_KEY\` under **Settings -> Secrets and variables -> Actions** to enable live \`agent-labs-dev/bugpatrol\` exploration."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build and start Readbell + docs site for live Bugpatrol exploration
+        if: steps.creds.outputs.available == 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          npm ci
+          npm run build
+          mkdir -p /tmp/rb-bugpatrol bugpatrol-artifacts
+          PORT=8787 DATA_DIR=/tmp/rb-bugpatrol PUBLIC_BASE_URL=http://127.0.0.1:8787 ALLOW_LOCAL_WEBHOOKS=true node dist/node.js > /tmp/rb-api.log 2>&1 &
+          API_PID=$!
+          python3 -m http.server 4173 --directory docs --bind 127.0.0.1 > /tmp/rb-docs.log 2>&1 &
+          WEB_PID=$!
+          trap 'kill $API_PID $WEB_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8787/health >/dev/null && curl -sf http://127.0.0.1:4173/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npx -y playwright install chromium --with-deps
+          npx -y bugpatrol run --config .bugpatrol/bugpatrol.yml --no-fix --no-publish || true
+          ls -la .bugpatrol || true
+
+      - name: Upload Bugpatrol artifacts
+        if: steps.creds.outputs.available == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bugpatrol-exploratory-report
+          path: |
+            .bugpatrol/
+            bugpatrol-artifacts/
+          if-no-files-found: warn
