@@ -10,7 +10,7 @@ import type { ListEventsOptions, StorageAdapter } from './adapter.js';
 import { ServiceError } from '../core/service.js';
 
 export class D1Adapter implements StorageAdapter {
-  constructor(private readonly db: D1Database, private readonly managed = false) {}
+  constructor(private readonly db: D1Database, private readonly managed = false, private readonly sandboxBilling = false) {}
 
   private cutoff(days = 30) { return this.managed ? Date.now() - days * 86_400_000 : 0; }
 
@@ -18,6 +18,12 @@ export class D1Adapter implements StorageAdapter {
     const result = await this.db.prepare(`INSERT INTO hosted_quota (scope, day, used) VALUES (?, ?, 1)
       ON CONFLICT (scope, day) DO UPDATE SET used = used + 1 WHERE used < ?`).bind(scope, day, maximum).run();
     return (result.meta.changes ?? 0) === 1;
+  }
+
+  async getHostedPlan(accountId: string): Promise<'free' | 'pro'> {
+    if (!this.managed) return 'free';
+    const row = await this.db.prepare('SELECT plan FROM stripe_subscriptions WHERE account_id = ? AND (livemode = 1 OR ? = 1)').bind(accountId, this.sandboxBilling ? 1 : 0).first<{plan: string}>();
+    return row?.plan === 'pro' ? 'pro' : 'free';
   }
 
   async purgeHostedData(now: number): Promise<void> {
@@ -30,8 +36,13 @@ export class D1Adapter implements StorageAdapter {
       this.db.prepare('DELETE FROM events WHERE id IN (SELECT events.id FROM events JOIN emails ON emails.id = events.email_id WHERE emails.created_at < ? ORDER BY events.created_at LIMIT ?)').bind(mailCutoff, batch),
       this.db.prepare('DELETE FROM links WHERE email_id IN (SELECT id FROM emails WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(mailCutoff, batch),
       this.db.prepare('DELETE FROM emails WHERE id IN (SELECT emails.id FROM emails WHERE emails.created_at < ? AND NOT EXISTS (SELECT 1 FROM events WHERE events.email_id = emails.id) AND NOT EXISTS (SELECT 1 FROM links WHERE links.email_id = emails.id) ORDER BY emails.created_at LIMIT ?)').bind(mailCutoff, batch),
-      this.db.prepare('DELETE FROM alert_targets WHERE account_id IN (SELECT id FROM accounts WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(acctCutoff, batch),
-      this.db.prepare('DELETE FROM accounts WHERE id IN (SELECT id FROM accounts WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(acctCutoff, batch),
+      ...['alert_targets', 'accounts'].map(table => this.db.prepare(`DELETE FROM ${table} WHERE ${table === 'accounts' ? 'id' : 'account_id'} IN (
+        SELECT a.id FROM accounts a LEFT JOIN stripe_subscriptions s ON s.account_id = a.id
+        WHERE NOT (COALESCE(s.plan, 'free') = 'pro' AND (s.livemode = 1 OR ? = 1))
+          AND MAX(a.created_at, COALESCE(s.plan_updated_at, 0)) < ? ORDER BY a.created_at LIMIT ?)`)
+        .bind(this.sandboxBilling ? 1 : 0, acctCutoff, batch)),
+      this.db.prepare('DELETE FROM pro_checkout_claims WHERE session_hash IN (SELECT session_hash FROM pro_checkout_claims WHERE expires_at < ? LIMIT ?)').bind(now, batch),
+      this.db.prepare('DELETE FROM stripe_billing_events WHERE stripe_event_id IN (SELECT stripe_event_id FROM stripe_billing_events WHERE received_at < ? LIMIT ?)').bind(mailCutoff, batch),
       this.db.prepare('DELETE FROM hosted_quota WHERE rowid IN (SELECT rowid FROM hosted_quota WHERE day < ? LIMIT ?)').bind(Math.floor(now / 86_400_000) - 1, 500),
     ];
     await this.db.batch(tables);
@@ -56,10 +67,14 @@ export class D1Adapter implements StorageAdapter {
   async getAccountByKeyHash(apiKeyHash: string): Promise<AccountRecord | null> {
     const row = await this.db
       .prepare(
-        `SELECT id, api_key_hash, key_prefix, label, created_at
-         FROM accounts WHERE api_key_hash = ? AND created_at >= ? LIMIT 1`
+        this.managed
+          ? `SELECT a.id, a.api_key_hash, a.key_prefix, a.label, a.created_at FROM accounts a
+             LEFT JOIN stripe_subscriptions s ON s.account_id = a.id
+             WHERE a.api_key_hash = ? AND (s.plan = 'pro' OR MAX(a.created_at, COALESCE(s.plan_updated_at, 0)) >= ?)
+               AND (s.livemode IS NULL OR s.livemode = 1 OR ? = 1) LIMIT 1`
+          : `SELECT id, api_key_hash, key_prefix, label, created_at FROM accounts WHERE api_key_hash = ? AND created_at >= ? LIMIT 1`
       )
-      .bind(apiKeyHash, this.cutoff(90))
+      .bind(apiKeyHash, this.cutoff(90), ...(this.managed ? [this.sandboxBilling ? 1 : 0] : []))
       .first<AccountRecord>();
     return row ?? null;
   }
