@@ -1,46 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" fill="none" role="img" aria-label="readBell: email-agnostic read receipts, bot filtering, and follow-up triggers for AI agents">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 300" fill="none" role="img" aria-label="readBell: email tracking, bot filtering, and alerts for AI agents">
   <defs>
     <clipPath id="banner-clip">
       <rect x="1" y="1" width="1278" height="298" rx="18"/>
     </clipPath>
   </defs>
   <g clip-path="url(#banner-clip)">
-    <rect x="0" y="0" width="1280" height="300" fill="#0A0B0D"/>
+    <rect x="0" y="0" width="1280" height="300" fill="#FFFFFF"/>
+    <rect x="0" y="0" width="1280" height="5" fill="#C62828"/>
+
     <!-- Subtle architectural grid lines on the right edge -->
-    <line x1="1040" y1="0" x2="1040" y2="300" stroke="#14171D" stroke-width="1"/>
-    <line x1="1120" y1="0" x2="1120" y2="300" stroke="#14171D" stroke-width="1"/>
-    <line x1="1200" y1="0" x2="1200" y2="300" stroke="#14171D" stroke-width="1"/>
-    <line x1="980" y1="75" x2="1280" y2="75" stroke="#14171D" stroke-width="1"/>
-    <line x1="980" y1="150" x2="1280" y2="150" stroke="#14171D" stroke-width="1"/>
-    <line x1="980" y1="225" x2="1280" y2="225" stroke="#14171D" stroke-width="1"/>
+    <line x1="1040" y1="5" x2="1040" y2="300" stroke="#F3F4F6" stroke-width="1"/>
+    <line x1="1120" y1="5" x2="1120" y2="300" stroke="#F3F4F6" stroke-width="1"/>
+    <line x1="1200" y1="5" x2="1200" y2="300" stroke="#F3F4F6" stroke-width="1"/>
+    <line x1="980" y1="75" x2="1280" y2="75" stroke="#F3F4F6" stroke-width="1"/>
+    <line x1="980" y1="150" x2="1280" y2="150" stroke="#F3F4F6" stroke-width="1"/>
+    <line x1="980" y1="225" x2="1280" y2="225" stroke="#F3F4F6" stroke-width="1"/>
 
     <!-- Icon tile -->
-    <rect x="56" y="70" width="160" height="160" rx="28" fill="#121418" stroke="#1F232B" stroke-width="2"/>
-    <rect x="88" y="118" width="78" height="70" rx="12" stroke="#F4F5F7" stroke-width="6.5"/>
-    <path d="M98 130L127 154L156 130" stroke="#F4F5F7" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="168" cy="122" r="22" fill="#C62828" stroke="#121418" stroke-width="5"/>
-    <path d="M159 122.5L165 128.5L177 116.5" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="56" y="70" width="160" height="160" rx="28" fill="#C62828"/>
+    <rect x="88" y="118" width="78" height="70" rx="12" stroke="#FFFFFF" stroke-width="6.5"/>
+    <path d="M98 130L127 154L156 130" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="168" cy="122" r="22" fill="#FFFFFF" stroke="#C62828" stroke-width="5"/>
+    <path d="M159 122.5L165 128.5L177 116.5" stroke="#C62828" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 
     <!-- Typography -->
-    <text x="256" y="128" fill="#F4F5F7" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.5">readBell</text>
-    <text x="256" y="172" fill="#9BA1AE" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="400">Email-agnostic read receipts, bot filtering &amp; follow-up triggers for AI agents.</text>
+    <text x="256" y="128" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.5">readBell</text>
+    <text x="256" y="172" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="21" font-weight="400">Email tracking, bot filtering, and alerts for AI agents.</text>
 
     <!-- Spec pills -->
-    <rect x="256" y="204" width="148" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
-    <circle cx="274" cy="221" r="4" fill="#C62828"/>
-    <text x="286" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">MCP + REST</text>
+    <rect x="256" y="204" width="136" height="34" rx="8" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <circle cx="275" cy="221" r="4" fill="#C62828"/>
+    <text x="288" y="226" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="13.5" font-weight="500">MCP + REST</text>
 
-    <rect x="418" y="204" width="242" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
-    <circle cx="436" cy="221" r="4" fill="#C62828"/>
-    <text x="448" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">Cloudflare Workers $0</text>
+    <rect x="406" y="204" width="202" height="34" rx="8" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <circle cx="425" cy="221" r="4" fill="#C62828"/>
+    <text x="438" y="226" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="13.5" font-weight="500">Hosted &amp; Self-Host</text>
 
-    <rect x="674" y="204" width="198" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
-    <circle cx="692" cy="221" r="4" fill="#C62828"/>
-    <text x="704" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">Node 24 + Docker</text>
+    <rect x="622" y="204" width="178" height="34" rx="8" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <circle cx="641" cy="221" r="4" fill="#C62828"/>
+    <text x="654" y="226" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="13.5" font-weight="500">MIT Open Source</text>
 
-    <rect x="886" y="204" width="188" height="34" rx="8" fill="#121418" stroke="#1F232B" stroke-width="1.5"/>
-    <circle cx="904" cy="221" r="4" fill="#C62828"/>
-    <text x="916" y="226" fill="#E5E7EB" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">MIT Open Source</text>
+    <rect x="814" y="204" width="128" height="34" rx="8" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <circle cx="833" cy="221" r="4" fill="#C62828"/>
+    <text x="846" y="226" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="13.5" font-weight="500">Pro $5/mo</text>
   </g>
-  <rect x="1" y="1" width="1278" height="298" rx="18" stroke="#1F232B" stroke-width="2"/>
+  <rect x="1" y="1" width="1278" height="298" rx="18" stroke="#E5E7EB" stroke-width="1.5"/>
 </svg>

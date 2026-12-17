@@ -45,7 +45,7 @@ Agents no longer send blind. **readBell** wraps outgoing HTML or plain-text emai
 
 ## 1-Prompt Agent Setup
 
-Use the live free hosted endpoint (`https://readbell.muhibkarim.me`) or deploy your own `$0` Cloudflare Worker / Docker VM, then give your agent (`Instinct`, `GrokBot`, `Claude`, `ChatGPT`, `Cursor`, `Harness`) this prompt:
+Use the live free hosted endpoint (`https://readbell.muhibkarim.me`) or deploy your own `$0` Cloudflare Worker / Docker VM, then give your agent (`Claude`, `ChatGPT`, `Cursor`, `Codex`, `OpenCode`) this prompt:
 
 ```text
 Read https://readbell.muhibkarim.me/llms.txt and connect my readBell server at https://readbell.muhibkarim.me. Self-register once, wrap my outgoing emails before sending (with HTML enabled), and monitor human opens.
@@ -129,7 +129,7 @@ Your agent calls `readbell_register` once (no browser OAuth required) to receive
 # 1. Self-register (zero email or OAuth required)
 curl -s -X POST https://readbell.muhibkarim.me/v1/register \
   -H "Content-Type: application/json" \
-  -d '{"label":"instinct"}'
+  -d '{"label":"my-agent"}'
 
 # 2. Wrap an outgoing email before sending via Gmail / Yahoo / Proton / Composio
 curl -s -X POST https://readbell.muhibkarim.me/v1/track \
@@ -189,7 +189,7 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 ## Brand & Logo
 
 <p align="center">
-  <img src="docs/assets/logo-showcase.svg" alt="readBell brand mark in Matte Obsidian dark mode and Pure White light mode" width="100%">
+  <img src="docs/assets/logo-showcase.svg" alt="readBell brand mark in Pure White primary and Brand Red #C62828 inverted themes" width="100%">
 </p>
 
 - **Standalone Logo Mark (SVG):** [docs/assets/logo-mark.svg](docs/assets/logo-mark.svg) ([Live asset](https://muhib-karim.github.io/readbell/assets/logo-mark.svg))
@@ -210,12 +210,12 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 | --- | --- | --- |
 | **Free Hosted** (`readbell.muhibkarim.me`) | **$0/mo** | Zero-setup open tracking, Apple MPP/bot filtering, MCP + REST |
 | **Self-Hosted** (`Cloudflare / Docker`) | **$0 forever** | Unlimited emails, click tracking, all push channels (Telegram, ntfy, Discord, Slack, Webhooks) |
-| **readBell Pro Managed** | **$9/mo** | Higher daily quotas, approved signed webhooks, custom click-tracking origins & domain (`t.yourdomain.com`) |
+| **readBell Pro Managed** | **$5/mo** | Higher daily quotas, approved signed webhooks, custom click-tracking origins & domain (`t.yourdomain.com`) |
 
 <!-- STRIPE_PRO_CHECKOUT_URL: Instinct replaces href with live buy.stripe.com link -->
 <p align="center">
   <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
-    <img src="https://img.shields.io/badge/Get%20readBell%20Pro-%249%2Fmo-C62828?style=for-the-badge" alt="Get readBell Pro" height="40">
+    <img src="https://img.shields.io/badge/Get%20readBell%20Pro-%245%2Fmo-C62828?style=for-the-badge" alt="Get readBell Pro" height="40">
   </a>
   &nbsp;&nbsp;
   <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
