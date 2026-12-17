@@ -7,9 +7,35 @@ import type {
   LinkRecord,
 } from '../types.js';
 import type { ListEventsOptions, StorageAdapter } from './adapter.js';
+import { ServiceError } from '../core/service.js';
 
 export class D1Adapter implements StorageAdapter {
-  constructor(private readonly db: D1Database) {}
+  constructor(private readonly db: D1Database, private readonly managed = false) {}
+
+  private cutoff(days = 30) { return this.managed ? Date.now() - days * 86_400_000 : 0; }
+
+  async reserveHostedQuota(scope: string, day: number, maximum: number): Promise<boolean> {
+    const result = await this.db.prepare(`INSERT INTO hosted_quota (scope, day, used) VALUES (?, ?, 1)
+      ON CONFLICT (scope, day) DO UPDATE SET used = used + 1 WHERE used < ?`).bind(scope, day, maximum).run();
+    return (result.meta.changes ?? 0) === 1;
+  }
+
+  async purgeHostedData(now: number): Promise<void> {
+    if (!this.managed) return;
+    const mailCutoff = now - 30 * 86_400_000;
+    const acctCutoff = now - 90 * 86_400_000;
+    const batch = 100;
+    const tables = [
+      this.db.prepare('DELETE FROM events WHERE id IN (SELECT id FROM events WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(mailCutoff, batch),
+      this.db.prepare('DELETE FROM events WHERE id IN (SELECT events.id FROM events JOIN emails ON emails.id = events.email_id WHERE emails.created_at < ? ORDER BY events.created_at LIMIT ?)').bind(mailCutoff, batch),
+      this.db.prepare('DELETE FROM links WHERE email_id IN (SELECT id FROM emails WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(mailCutoff, batch),
+      this.db.prepare('DELETE FROM emails WHERE id IN (SELECT emails.id FROM emails WHERE emails.created_at < ? AND NOT EXISTS (SELECT 1 FROM events WHERE events.email_id = emails.id) AND NOT EXISTS (SELECT 1 FROM links WHERE links.email_id = emails.id) ORDER BY emails.created_at LIMIT ?)').bind(mailCutoff, batch),
+      this.db.prepare('DELETE FROM alert_targets WHERE account_id IN (SELECT id FROM accounts WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(acctCutoff, batch),
+      this.db.prepare('DELETE FROM accounts WHERE id IN (SELECT id FROM accounts WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(acctCutoff, batch),
+      this.db.prepare('DELETE FROM hosted_quota WHERE rowid IN (SELECT rowid FROM hosted_quota WHERE day < ? LIMIT ?)').bind(Math.floor(now / 86_400_000) - 1, 500),
+    ];
+    await this.db.batch(tables);
+  }
 
   async createAccount(account: AccountRecord): Promise<void> {
     await this.db
@@ -31,9 +57,9 @@ export class D1Adapter implements StorageAdapter {
     const row = await this.db
       .prepare(
         `SELECT id, api_key_hash, key_prefix, label, created_at
-         FROM accounts WHERE api_key_hash = ? LIMIT 1`
+         FROM accounts WHERE api_key_hash = ? AND created_at >= ? LIMIT 1`
       )
-      .bind(apiKeyHash)
+      .bind(apiKeyHash, this.cutoff(90))
       .first<AccountRecord>();
     return row ?? null;
   }
@@ -72,8 +98,8 @@ export class D1Adapter implements StorageAdapter {
 
   async getEmailById(id: string): Promise<EmailRecord | null> {
     const row = await this.db
-      .prepare(`SELECT * FROM emails WHERE id = ? LIMIT 1`)
-      .bind(id)
+      .prepare(`SELECT * FROM emails WHERE id = ? AND created_at >= ? LIMIT 1`)
+      .bind(id, this.cutoff())
       .first<EmailRecord>();
     return row ?? null;
   }
@@ -82,10 +108,10 @@ export class D1Adapter implements StorageAdapter {
     const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
     const { results } = await this.db
       .prepare(
-        `SELECT * FROM emails WHERE account_id = ?
+        `SELECT * FROM emails WHERE account_id = ? AND created_at >= ?
          ORDER BY created_at DESC LIMIT ?`
       )
-      .bind(accountId, safeLimit)
+      .bind(accountId, this.cutoff(), safeLimit)
       .all<EmailRecord>();
     return results ?? [];
   }
@@ -160,11 +186,12 @@ export class D1Adapter implements StorageAdapter {
            AND human_open_count = 0
            AND unopened_timeout_hours > 0
            AND unopened_timeout_notified = 0
+           AND created_at >= ?
            AND (created_at + (unopened_timeout_hours * 3600000)) <= ?
          ORDER BY created_at ASC
          LIMIT ?`
       )
-      .bind(nowMs, safeLimit)
+      .bind(this.cutoff(), nowMs, safeLimit)
       .all<EmailRecord>();
     return results ?? [];
   }
@@ -189,8 +216,8 @@ export class D1Adapter implements StorageAdapter {
 
   async getLinkById(id: string): Promise<LinkRecord | null> {
     const row = await this.db
-      .prepare(`SELECT * FROM links WHERE id = ? LIMIT 1`)
-      .bind(id)
+      .prepare(`SELECT links.* FROM links JOIN emails ON emails.id = links.email_id WHERE links.id = ? AND emails.created_at >= ? LIMIT 1`)
+      .bind(id, this.cutoff())
       .first<LinkRecord>();
     return row ?? null;
   }
@@ -227,19 +254,19 @@ export class D1Adapter implements StorageAdapter {
         event.classification,
         event.confidence,
         event.device,
-        event.user_agent ?? null,
-        event.ip_hash ?? null,
+        this.managed ? null : event.user_agent ?? null,
+        this.managed ? null : event.ip_hash ?? null,
         event.link_id ?? null,
-        event.target_url ?? null,
-        event.metadata_json ?? null,
+        this.managed ? null : event.target_url ?? null,
+        this.managed ? null : event.metadata_json ?? null,
         event.created_at
       )
       .run();
   }
 
   async listEvents(options: ListEventsOptions): Promise<EventRecord[]> {
-    const clauses: string[] = ['account_id = ?'];
-    const params: unknown[] = [options.accountId];
+    const clauses: string[] = ['account_id = ?', 'created_at >= ?', 'email_id IN (SELECT id FROM emails WHERE account_id = ? AND created_at >= ?)'];
+    const params: unknown[] = [options.accountId, this.cutoff(), options.accountId, this.cutoff()];
 
     if (options.since !== undefined) {
       clauses.push('created_at >= ?');
@@ -283,25 +310,21 @@ export class D1Adapter implements StorageAdapter {
   }
 
   async createAlertTarget(target: AlertTargetRecord): Promise<void> {
-    await this.db
-      .prepare(
-        `INSERT INTO alert_targets (
-          id, account_id, channel, destination, secret,
-          human_only, events_json, enabled, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        target.id,
-        target.account_id,
-        target.channel,
-        target.destination,
-        target.secret ?? null,
-        target.human_only,
-        target.events_json,
-        target.enabled,
-        target.created_at
-      )
-      .run();
+    const fields = [target.id, target.account_id, target.channel, target.destination,
+      this.managed ? null : target.secret ?? null, target.human_only,
+      target.events_json, target.enabled, target.created_at];
+    const head = `INSERT INTO alert_targets (
+      id, account_id, channel, destination, secret, human_only, events_json, enabled, created_at
+    )`;
+    if (!this.managed) {
+      await this.db.prepare(`${head} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...fields).run();
+      return;
+    }
+    const result = await this.db.prepare(`${head} SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE (SELECT COUNT(*) FROM alert_targets WHERE account_id = ?) < 2
+        AND NOT EXISTS (SELECT 1 FROM alert_targets WHERE account_id = ? AND destination = ?)`)
+      .bind(...fields, target.account_id, target.account_id, target.destination).run();
+    if (result.meta.changes !== 1) throw new ServiceError(409, 'alert_limit', 'At most two distinct approved webhook targets per account');
   }
 
   async listAlertTargets(accountId: string): Promise<AlertTargetRecord[]> {
