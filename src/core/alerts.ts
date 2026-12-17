@@ -87,6 +87,7 @@ export async function dispatchAlert(
       }
       const res = await fetcher(target.destination, {
         method: 'POST',
+        redirect: 'error',
         headers,
         body,
       });
@@ -101,6 +102,7 @@ export async function dispatchAlert(
         `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`,
         {
           method: 'POST',
+          redirect: 'error',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: chatId,
@@ -118,6 +120,7 @@ export async function dispatchAlert(
         : `https://ntfy.sh/${encodeURIComponent(target.destination)}`;
       const res = await fetcher(url, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           Title: `Readbell: ${payload.event}`,
@@ -135,6 +138,7 @@ export async function dispatchAlert(
     if (target.channel === 'discord') {
       const res = await fetcher(target.destination, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: summary }),
       });
@@ -144,6 +148,7 @@ export async function dispatchAlert(
     if (target.channel === 'slack') {
       const res = await fetcher(target.destination, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: summary }),
       });
