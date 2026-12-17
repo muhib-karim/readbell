@@ -4,15 +4,16 @@
     <meta name="google-site-verification" content="1dkGoBjrnSNdeXKsdnghx7_OVIDHrFzAgZqON6_qo1E" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Readbell | Email tracking and follow-up triggers for AI agents</title>
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#C62828" />
+    <title>readBell | Email tracking and follow-up triggers for AI agents</title>
     <meta
       name="description"
       content="Open-source, email-agnostic open tracking, bot and Apple MPP filtering, push alerts, and follow-up triggers for AI agents across Gmail, Yahoo, Proton, Composio, and SMTP."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://muhib-karim.github.io/readbell/" />
-    <meta property="og:title" content="Readbell | Email tracking for AI agents" />
+    <meta property="og:title" content="readBell | Email tracking for AI agents" />
     <meta
       property="og:description"
       content="Filter out Apple MPP and security bots, route real opens to Telegram, ntfy, or agent webhooks, and trigger follow-ups on 72h silence."
@@ -22,7 +23,7 @@
       content="https://muhib-karim.github.io/readbell/assets/readbell-poster.png"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Readbell | Email tracking for AI agents" />
+    <meta name="twitter:title" content="readBell | Email tracking for AI agents" />
     <meta
       name="twitter:description"
       content="Filter out Apple MPP and security bots, route real opens to Telegram, ntfy, or agent webhooks, and trigger follow-ups on 72h silence."
@@ -32,18 +33,12 @@
       content="https://muhib-karim.github.io/readbell/assets/readbell-poster.png"
     />
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <header class="site-header" id="site-header">
       <div class="container header-inner">
-        <a class="brand" href="#top" aria-label="Readbell home">
+        <a class="brand" href="#top" aria-label="readBell home">
           <svg
             class="brand-mark"
             width="28"
@@ -68,16 +63,16 @@
               stroke-linecap="round"
               stroke-linejoin="round"
             />
-            <circle cx="27" cy="11" r="6" fill="#10B981" />
+            <circle cx="27" cy="11" r="6" fill="#C62828" />
             <path
               d="M24.6 11.1L26.2 12.7L29.5 9.4"
-              stroke="#041E14"
+              stroke="#FFFFFF"
               stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"
             />
           </svg>
-          <span class="brand-wordmark">Readbell</span>
+          <span class="brand-wordmark">readBell</span>
         </a>
 
         <nav class="site-nav" aria-label="Primary">
@@ -113,7 +108,7 @@
                 class="tablist"
                 focusgroup="tablist nomemory"
                 role="tablist"
-                aria-label="Readbell setup methods"
+                aria-label="readBell setup methods"
               >
                 <button
                   type="button"
@@ -175,7 +170,7 @@
                       </button>
                       <span class="copy-tip" role="status"></span>
                     </span>
-                    <pre class="code-well" tabindex="0"><code id="code-prompt">Read https://muhib-karim.github.io/<wbr>readbell/<wbr>llms.txt and connect my Readbell server at https://your-worker.workers.dev. Self-register once, wrap my outgoing emails before sending with HTML enabled, and notify me on human opens or 72h follow-ups.</code></pre>
+                    <pre class="code-well" tabindex="0"><code id="code-prompt">Read https://muhib-karim.github.io/<wbr>readbell/<wbr>llms.txt and connect my readBell server at https://your-worker.workers.dev. Self-register once, wrap my outgoing emails before sending with HTML enabled, and notify me on human opens or 72h follow-ups.</code></pre>
                   </div>
                 </div>
               </div>
@@ -344,7 +339,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
         <div class="container">
           <h2>Filter bots before your agent acts</h2>
           <p class="section-lead">
-            Raw tracking pixels trigger false follow-ups on Apple Mail privacy preloads and corporate link scanners. Readbell scores every hit and only wakes your agent on real engagement.
+            Raw tracking pixels trigger false follow-ups on Apple Mail privacy preloads and corporate link scanners. readBell scores every hit and only wakes your agent on real engagement.
           </p>
           <div class="split-simulator">
             <div class="sim-controls-col">
@@ -436,7 +431,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
             <div class="cap-cell">
               <h3>Works with any mail provider</h3>
               <p>
-                Agents connect Readbell alongside Composio, Gmail, Yahoo Mail, Proton Mail Bridge, Outlook, or raw SMTP. Zero OAuth walls and zero email passwords shared.
+                Agents connect readBell alongside Composio, Gmail, Yahoo Mail, Proton Mail Bridge, Outlook, or raw SMTP. Zero OAuth walls and zero email passwords shared.
               </p>
             </div>
             <div class="cap-cell">
@@ -454,7 +449,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
             <div class="cap-cell">
               <h3>Zero message body storage</h3>
               <p>
-                Outgoing HTML and plain text are instrumented strictly in memory and returned immediately. Readbell stores only opaque tracking IDs, optional hints, and telemetry events.
+                Outgoing HTML and plain text are instrumented strictly in memory and returned immediately. readBell stores only opaque tracking IDs, optional hints, and telemetry events.
               </p>
             </div>
           </div>
@@ -463,7 +458,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
 
       <section class="section" id="compare">
         <div class="container">
-          <h2>How Readbell compares</h2>
+          <h2>How readBell compares</h2>
           <div class="table-scroll" tabindex="0">
             <table>
               <thead>
@@ -478,7 +473,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
               </thead>
               <tbody>
                 <tr class="row-highlight">
-                  <td><strong>Readbell</strong></td>
+                  <td><strong>readBell</strong></td>
                   <td>MIT open source</td>
                   <td>Any (Gmail, Yahoo, Proton, Composio, SMTP)</td>
                   <td>$0 self-host forever</td>
@@ -562,7 +557,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span class="footer-brand">Readbell (MIT License)</span>
+        <span class="footer-brand">readBell (MIT License)</span>
         <div class="footer-links">
           <a
             href="https://github.com/muhib-karim/readbell"
