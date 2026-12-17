@@ -131,7 +131,8 @@ export async function wrapEmail(
   storage: StorageAdapter,
   account: AccountRecord,
   baseUrl: string,
-  rawInput: unknown
+  rawInput: unknown,
+  hosted?: { minimize: boolean; allowedClick: (destination: URL) => boolean }
 ): Promise<{
   email_id: string;
   pixel_url: string;
@@ -155,9 +156,9 @@ export async function wrapEmail(
   await storage.createEmail({
     id: emailId,
     account_id: account.id,
-    recipient_hint: parsed.data.recipient_hint ?? null,
-    subject: parsed.data.subject ?? null,
-    provider_hint: parsed.data.provider_hint ?? null,
+    recipient_hint: hosted?.minimize ? null : parsed.data.recipient_hint ?? null,
+    subject: hosted?.minimize ? null : parsed.data.subject ?? null,
+    provider_hint: hosted?.minimize ? null : parsed.data.provider_hint ?? null,
     track_clicks: parsed.data.track_clicks ? 1 : 0,
     unopened_timeout_hours: parsed.data.unopened_timeout_hours,
     created_at: now,
@@ -177,6 +178,8 @@ export async function wrapEmail(
     baseUrl,
     emailId,
     trackClicks: parsed.data.track_clicks,
+    allowLink: hosted?.allowedClick,
+    maxLinks: hosted ? 8 : undefined,
     registerLink: async (targetUrl, label) => {
       const linkId = randomId('lnk', 8);
       await storage.createLink({
@@ -184,7 +187,7 @@ export async function wrapEmail(
         email_id: emailId,
         account_id: account.id,
         target_url: targetUrl,
-        label,
+        label: hosted?.minimize ? null : label,
         click_count: 0,
         created_at: now,
       });

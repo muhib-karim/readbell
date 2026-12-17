@@ -6,6 +6,8 @@ export interface InstrumentEmailInput {
   baseUrl: string;
   emailId: string;
   trackClicks: boolean;
+  allowLink?: (destination: URL) => boolean;
+  maxLinks?: number;
   registerLink: (targetUrl: string, label: string | null) => Promise<string>;
 }
 
@@ -139,7 +141,7 @@ export async function instrumentEmail(
 
         // Link targets must always be public HTTP(S) URLs
         const urlCheck = validatePublicUrl(decodedUrl, false);
-        if (!urlCheck.ok) {
+        if (!urlCheck.ok || trackedLinks.length >= (input.maxLinks ?? Infinity) || (input.allowLink && !input.allowLink(new URL(urlCheck.url)))) {
           rebuilt += m.full;
           continue;
         }

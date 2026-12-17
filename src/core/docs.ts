@@ -1,5 +1,29 @@
-export function renderLlmsTxt(baseUrl: string): string {
+export function renderLlmsTxt(baseUrl: string, hosted?: 'preview' | 'public'): string {
   const clean = baseUrl.replace(/\/+$/, '');
+  if (hosted === 'public') return `# Readbell hosted
+
+Base URL: ${clean}
+Remote MCP: ${clean}/mcp
+Service uses bounded public registration and bearer account keys. Changes and
+reads are account-scoped. Use tracking only for authorized mail. Open signals
+are estimates. Configuring signed outbound webhooks or click redirect destinations
+requires operator approval for that account. Other notification channels remain
+in the self-hosted distribution. Tracking records expire after 30 days and hosted
+accounts expire after 90 days. Never include private URLs or keys in shared files.
+`;
+  if (hosted) return `# Readbell hosted preview
+
+Base URL: ${clean}
+Remote MCP: ${clean}/mcp
+Full Skill Spec: ${clean}/SKILL.md
+Repository: https://github.com/muhib-karim/readbell
+
+Registration is closed unless the operator issued a private invitation header.
+Use an existing Readbell API key for tracking. External webhook and messaging
+alerts are disabled; use authenticated pull from MCP or REST. Do not put keys
+in URLs or store them in shared files. Only track mail as authorized by its sender.
+`;
+
   return `# Readbell
 
 > Email-agnostic open & click tracking, noise filtering, push alerts, and follow-up triggers for AI agents.
@@ -33,8 +57,32 @@ Repository: https://github.com/muhib-karim/readbell
 `;
 }
 
-export function renderSkillMd(baseUrl: string): string {
+export function renderSkillMd(baseUrl: string, hosted?: 'preview' | 'public'): string {
   const clean = baseUrl.replace(/\/+$/, '');
+  if (hosted === 'public') return `# Readbell hosted
+
+Base URL: ${clean}
+Remote MCP: ${clean}/mcp
+Service uses bounded public registration and bearer account keys. Changes and
+reads are account-scoped. Use tracking only for authorized mail. Open signals
+are estimates. Configuring signed outbound webhooks or click redirect destinations
+requires operator approval for that account. Other notification channels remain
+in the self-hosted distribution. Tracking records expire after 30 days and hosted
+accounts expire after 90 days. Never include private URLs or keys in shared files.
+`;
+  if (hosted) return `# Readbell hosted preview
+
+MCP: ${clean}/mcp
+REST: ${clean}/v1
+
+Ask the operator for an account or their private registration process.
+Send a bearer account key to the matching instance. Use readbell_wrap_email
+only for appropriately authorized tracking; store the resulting email_id privately.
+Read status with readbell_get_email_status or GET /v1/emails/:id and list
+classified signals with readbell_list_events. Outbound alerts are unavailable.
+An open is a signal, not evidence a person read a message.
+`;
+
   return `---
 name: readbell
 description: Enable email-agnostic open tracking, click tracking, bot/Apple MPP noise filtering, and follow-up alerts for outgoing emails sent through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.

@@ -1,7 +1,10 @@
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
+import { bodyLimit } from 'hono/body-limit';
+import type { HostedPublicPolicy } from './core/hosted.js';
 import type { StorageAdapter } from './db/adapter.js';
 import type { AccountRecord, FetchLike } from './types.js';
+import { sha256Hex } from './core/crypto.js';
 import { renderLlmsTxt, renderSkillMd } from './core/docs.js';
 import { PIXEL_HEADERS, TRANSPARENT_GIF_BYTES } from './core/pixel.js';
 import {
@@ -29,6 +32,8 @@ export interface CreateAppOptions {
   allowLocalWebhooks?: boolean;
   cronSecret?: string;
   fetcher?: FetchLike;
+  /** Production-hosted mode: invite-only signup; callback delivery unavailable. */
+  hosted?: { registrationToken?: string; publicPolicy?: HostedPublicPolicy };
 }
 
 function resolveBaseUrlFactory(configuredBaseUrl?: string) {
@@ -91,19 +96,82 @@ async function runWithOptionalWaitUntil(
   await work;
 }
 
+export const HOSTED_REGISTRATION_HEADER = 'X-Readbell-Registration-Token';
+
+/** Defense in depth: hosted event handling cannot initiate callback requests. */
+export const denyHostedEgress: FetchLike = async () => {
+  throw new Error('Outbound alerts are disabled in the hosted preview');
+};
+
 export function createApp(options: CreateAppOptions) {
   const app = new Hono();
   const { storage } = options;
-  const allowLocalWebhooks = options.allowLocalWebhooks ?? false;
-  const fetcher = options.fetcher ?? fetch;
+  const hosted = options.hosted;
+  const allowLocalWebhooks = !hosted && (options.allowLocalWebhooks ?? false);
+  const publicPolicy = hosted?.publicPolicy;
+  const fetcher = hosted ? (publicPolicy?.deliver ?? denyHostedEgress) : (options.fetcher ?? fetch);
+  const requireRegistration = async (c: Context) => {
+    if (!hosted) return;
+    if (publicPolicy) {
+      if (!(await publicPolicy.edge(c.req.header('cf-connecting-ip'), 'signup')) || !(await publicPolicy.reserve('signup'))) {
+        throw new ServiceError(429, 'signup_limited', 'Signup capacity is temporarily full');
+      }
+      return;
+    }
+    const expected = hosted.registrationToken?.trim() ?? '';
+    if (expected.length < 32) {
+      throw new ServiceError(403, 'registration_closed', 'Registration is closed on this instance');
+    }
+    const supplied = c.req.header(HOSTED_REGISTRATION_HEADER) ?? '';
+    if (!supplied || supplied.length > 512) {
+      throw new ServiceError(401, 'registration_unauthorized', 'A valid registration invitation is required');
+    }
+    const [a, b] = await Promise.all([sha256Hex(supplied), sha256Hex(expected)]);
+    let mismatch = 0;
+    for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    if (mismatch !== 0) {
+      throw new ServiceError(401, 'registration_unauthorized', 'A valid registration invitation is required');
+    }
+  };
   const resolveBaseUrl = resolveBaseUrlFactory(options.baseUrl);
+
+  const reserve = async (kind: 'track' | 'alert', accountId: string) => {
+    if (publicPolicy && !(await publicPolicy.reserve(kind, accountId))) {
+      throw new ServiceError(429, 'usage_limited', 'This service has reached a usage limit; try again later');
+    }
+  };
+  const track = async (c: Context, account: AccountRecord, input: unknown) => {
+    await reserve('track', account.id);
+    return wrapEmail(storage, account, resolveBaseUrl(c), input, publicPolicy ? {
+      minimize: true,
+      allowedClick: (destination) => publicPolicy.allowClick(account.id, destination),
+    } : undefined);
+  };
+  const addAlert = async (account: AccountRecord, input: unknown) => {
+    if (hosted && !publicPolicy) throw new ServiceError(403, 'alerts_disabled', 'Outbound alerts are disabled on this instance');
+    const approved = publicPolicy ? publicPolicy.admitAlert(account.id, input) : input;
+    await reserve('alert', account.id);
+    return addAlertTarget(storage, account, approved, allowLocalWebhooks);
+  };
+  if (publicPolicy) {
+    app.use('*', async (c, next) => {
+      const path = c.req.path;
+      if (path.startsWith('/p/') || path.startsWith('/c/')) return next();
+      if (path !== '/health' && !(await publicPolicy.edge(c.req.header('cf-connecting-ip'), 'api'))) {
+        return c.json({error:'rate_limited'}, 429);
+      }
+      if (path.startsWith('/v1/') || path === '/mcp') c.header('Cache-Control', 'no-store');
+      await next();
+    });
+    app.use('*', bodyLimit({ maxSize: 100_000, onError: (c) => c.json({error:'request_too_large'}, 413) }));
+  }
 
   app.use(
     '*',
     cors({
       origin: '*',
       allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'X-Cron-Secret', 'Accept'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-Cron-Secret', 'Accept', HOSTED_REGISTRATION_HEADER],
     })
   );
 
@@ -114,7 +182,7 @@ export function createApp(options: CreateAppOptions) {
     return c.json(
       {
         error: 'internal_error',
-        message: err instanceof Error ? err.message : 'Unexpected server error',
+        message: hosted ? 'Unexpected server error' : err instanceof Error ? err.message : 'Unexpected server error',
       },
       500
     );
@@ -134,24 +202,26 @@ export function createApp(options: CreateAppOptions) {
       llms_txt: `${baseUrl}/llms.txt`,
       skill_md: `${baseUrl}/SKILL.md`,
       mcp: `${baseUrl}/mcp`,
+      ...(hosted ? { registration: publicPolicy ? 'bounded_public' : 'invite_only', outbound_alerts: publicPolicy ? 'approved_webhooks_only' : false } : {}),
       project_site: 'https://muhib-karim.github.io/readbell',
       github: 'https://github.com/muhib-karim/readbell',
     });
   });
 
   app.get('/llms.txt', (c) =>
-    c.text(renderLlmsTxt(resolveBaseUrl(c)), 200, {
+    c.text(renderLlmsTxt(resolveBaseUrl(c), publicPolicy ? 'public' : hosted ? 'preview' : undefined), 200, {
       'Content-Type': 'text/plain; charset=utf-8',
     })
   );
 
   app.get('/SKILL.md', (c) =>
-    c.text(renderSkillMd(resolveBaseUrl(c)), 200, {
+    c.text(renderSkillMd(resolveBaseUrl(c), publicPolicy ? 'public' : hosted ? 'preview' : undefined), 200, {
       'Content-Type': 'text/markdown; charset=utf-8',
     })
   );
 
   app.post('/v1/register', async (c) => {
+    await requireRegistration(c);
     let body: { label?: string } = {};
     try {
       const text = await c.req.text();
@@ -162,7 +232,7 @@ export function createApp(options: CreateAppOptions) {
       throw new ServiceError(400, 'invalid_json', 'Request body must be valid JSON');
     }
     const created = await registerAccount(storage, resolveBaseUrl(c), body);
-    return c.json(created, 201);
+    return c.json(hosted ? { ...created, instructions: 'Store the new account key securely; use the same Authorization: Bearer header in REST and MCP.' } : created, 201);
   });
 
   app.post('/v1/track', async (c) => {
@@ -173,7 +243,7 @@ export function createApp(options: CreateAppOptions) {
     } catch {
       throw new ServiceError(400, 'invalid_json', 'Request body must be valid JSON');
     }
-    const tracked = await wrapEmail(storage, account, resolveBaseUrl(c), body);
+    const tracked = await track(c, account, body);
     return c.json(tracked, 201);
   });
 
@@ -237,7 +307,7 @@ export function createApp(options: CreateAppOptions) {
     } catch {
       throw new ServiceError(400, 'invalid_json', 'Request body must be valid JSON');
     }
-    const created = await addAlertTarget(storage, account, body, allowLocalWebhooks);
+    const created = await addAlert(account, body);
     return c.json(created, 201);
   });
 
@@ -270,6 +340,9 @@ export function createApp(options: CreateAppOptions) {
       const account = await requireAccount(storage, c);
       accountIdFilter = account.id;
     }
+    if (publicPolicy && !hasValidCronSecret) {
+      throw new ServiceError(403, 'operator_only', 'Timeout sweeps are operator-managed');
+    }
 
     let nowMs = Date.now();
     try {
@@ -299,6 +372,14 @@ export function createApp(options: CreateAppOptions) {
       ? pixelFile.slice(0, -4)
       : pixelFile;
 
+    if (publicPolicy) {
+      const ip = c.req.header('cf-connecting-ip');
+      const email = /^em_[0-9a-f]{20}$/.test(emailId) && await publicPolicy.edge(ip, 'pixel')
+        ? await storage.getEmailById(emailId) : null;
+      if (!email || !(await publicPolicy.reserve('event', email.id))) {
+        return new Response(TRANSPARENT_GIF_BYTES, { status: 200, headers: PIXEL_HEADERS });
+      }
+    }
     const work = recordOpenAndEvaluateTriggers(
       storage,
       emailId,
@@ -320,11 +401,20 @@ export function createApp(options: CreateAppOptions) {
 
   app.get('/c/:linkId', async (c) => {
     const linkId = c.req.param('linkId');
+    if (publicPolicy && (!/^lnk_[0-9a-f]{16}$/.test(linkId) || !(await publicPolicy.edge(c.req.header('cf-connecting-ip'), 'pixel')))) {
+      return c.json({error:'not_found'}, 404);
+    }
     const link = await storage.getLinkById(linkId);
     if (!link) {
       return c.json({ error: 'not_found', message: 'Tracked link not found' }, 404);
     }
 
+    if (publicPolicy) {
+      let destination: URL;
+      try { destination = new URL(link.target_url); } catch { return c.json({error:'not_found'}, 404); }
+      if (!publicPolicy.allowClick(link.account_id, destination)) return c.json({error:'not_found'}, 404);
+      if (!(await publicPolicy.reserve('event', link.email_id))) return c.redirect(link.target_url, 302);
+    }
     const work = recordClickAndEvaluateTriggers(
       storage,
       linkId,
@@ -344,7 +434,11 @@ export function createApp(options: CreateAppOptions) {
   const mcp = createMcpHandlers({
     storage,
     resolveBaseUrl,
-    allowLocalWebhooks,
+    hosted: Boolean(hosted),
+    publicHosted: Boolean(publicPolicy),
+    requireRegistration,
+    track,
+    addAlert,
   });
 
   app.get('/mcp', mcp.handleGet);

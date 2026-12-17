@@ -154,14 +154,15 @@ function toolErr(message: string) {
   };
 }
 
-function extractMcpApiKey(c: Context, args: Record<string, unknown>): string | null {
-  if (typeof args.api_key === 'string' && args.api_key.trim().length > 0) {
+function extractMcpApiKey(c: Context, args: Record<string, unknown>, hosted: boolean): string | null {
+  if (!hosted && typeof args.api_key === 'string' && args.api_key.trim().length > 0) {
     return args.api_key.trim();
   }
   const auth = c.req.header('authorization');
   if (auth && /^Bearer\s+/i.test(auth)) {
     return auth.replace(/^Bearer\s+/i, '').trim();
   }
+  if (hosted) return null;
   const queryToken = c.req.query('token');
   if (queryToken && queryToken.trim().length > 0) {
     return queryToken.trim();
@@ -172,15 +173,16 @@ function extractMcpApiKey(c: Context, args: Record<string, unknown>): string | n
 async function resolveAuthenticatedAccount(
   storage: StorageAdapter,
   c: Context,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  hosted: boolean
 ): Promise<AccountRecord> {
-  const rawKey = extractMcpApiKey(c, args);
+  const rawKey = extractMcpApiKey(c, args, hosted);
   const account = await authenticateApiKey(storage, rawKey);
   if (!account) {
     throw new ServiceError(
       401,
       'unauthorized',
-      'Valid Readbell api_key required (pass api_key argument, Authorization: Bearer <key>, or ?token=<key>; call readbell_register first if needed).'
+      hosted ? 'Valid Readbell Authorization: Bearer header required.' : 'Valid Readbell api_key required (pass api_key argument, Authorization: Bearer <key>, or ?token=<key>; call readbell_register first if needed).'
     );
   }
   return account;
@@ -189,10 +191,19 @@ async function resolveAuthenticatedAccount(
 export function createMcpHandlers(options: {
   storage: StorageAdapter;
   resolveBaseUrl: (c: Context) => string;
-  allowLocalWebhooks: boolean;
+  hosted: boolean;
+  publicHosted: boolean;
+  requireRegistration: (c: Context) => Promise<void>;
+  track: (c: Context, account: AccountRecord, input: unknown) => ReturnType<typeof wrapEmail>;
+  addAlert: (account: AccountRecord, input: unknown) => ReturnType<typeof addAlertTarget>;
 }) {
-  const { storage, resolveBaseUrl, allowLocalWebhooks } = options;
+  const { storage, resolveBaseUrl, hosted, publicHosted, requireRegistration, track, addAlert } = options;
 
+  const tools = hosted ? TOOL_DEFINITIONS.map((tool) => {
+    if (tool.name === 'readbell_register') return { ...tool, description: publicHosted ? 'Create a hosted account, subject to signup limits. Keep its account key private.' : 'Create an account with an operator-approved invitation.' };
+    if (tool.name === 'readbell_configure_alerts') return { ...tool, description: publicHosted ? 'Manage operator-approved signed webhooks for your account.' : 'List or remove previous configuration; outbound alerts are disabled in this preview.' };
+    return tool;
+  }) : TOOL_DEFINITIONS;
   const handleGet = (c: Context) => {
     const baseUrl = resolveBaseUrl(c);
     return c.json({
@@ -201,7 +212,8 @@ export function createMcpHandlers(options: {
       protocol: 'mcp-streamable-http',
       protocolVersion: '2025-03-26',
       endpoint: `${baseUrl}/mcp`,
-      tools: TOOL_DEFINITIONS.map((t) => t.name),
+      ...(hosted ? { registration: publicHosted ? 'bounded_public' : 'invite_only', outbound_alerts: publicHosted ? 'approved_webhooks_only' : false } : {}),
+      tools: tools.map((t) => t.name),
     });
   };
 
@@ -239,14 +251,16 @@ export function createMcpHandlers(options: {
             name: 'readbell',
             version: '0.1.0',
           },
-          instructions:
-            'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.',
+          instructions: publicHosted
+            ? 'Readbell hosted: bounded signup, account bearer keys, and operator-approved webhook destinations.'
+            : hosted ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Use a Readbell account key for tracking tools.'
+            : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.',
         })
       );
     }
 
     if (method === 'tools/list') {
-      return c.json(jsonRpcResult(id, { tools: TOOL_DEFINITIONS }));
+      return c.json(jsonRpcResult(id, { tools }));
     }
 
     if (method === 'tools/call') {
@@ -260,21 +274,22 @@ export function createMcpHandlers(options: {
 
       try {
         if (toolName === 'readbell_register') {
+          await requireRegistration(c);
           const result = await registerAccount(storage, baseUrl, {
             label: typeof rawArgs.label === 'string' ? rawArgs.label : undefined,
           });
-          return c.json(jsonRpcResult(id, toolOk(result)));
+          return c.json(jsonRpcResult(id, toolOk(hosted ? { ...result, instructions: 'Store the account key securely and use Authorization: Bearer in both REST and MCP.' } : result)));
         }
 
         if (toolName === 'readbell_wrap_email') {
-          const account = await resolveAuthenticatedAccount(storage, c, rawArgs);
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
           const { api_key: _ignored, ...wrapInput } = rawArgs;
-          const result = await wrapEmail(storage, account, baseUrl, wrapInput);
+          const result = await track(c, account, wrapInput);
           return c.json(jsonRpcResult(id, toolOk(result)));
         }
 
         if (toolName === 'readbell_get_email_status') {
-          const account = await resolveAuthenticatedAccount(storage, c, rawArgs);
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
           const emailId = typeof rawArgs.email_id === 'string' ? rawArgs.email_id : '';
           if (!emailId) {
             return c.json(jsonRpcResult(id, toolErr('email_id is required')));
@@ -284,7 +299,7 @@ export function createMcpHandlers(options: {
         }
 
         if (toolName === 'readbell_list_events') {
-          const account = await resolveAuthenticatedAccount(storage, c, rawArgs);
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
           const since =
             typeof rawArgs.since === 'number' && Number.isFinite(rawArgs.since)
               ? rawArgs.since
@@ -319,7 +334,7 @@ export function createMcpHandlers(options: {
         }
 
         if (toolName === 'readbell_configure_alerts') {
-          const account = await resolveAuthenticatedAccount(storage, c, rawArgs);
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
           const action = typeof rawArgs.action === 'string' ? rawArgs.action : '';
 
           if (action === 'list') {
@@ -346,12 +361,7 @@ export function createMcpHandlers(options: {
 
           if (action === 'add') {
             const { api_key: _ignored, action: _act, ...alertInput } = rawArgs;
-            const created = await addAlertTarget(
-              storage,
-              account,
-              alertInput,
-              allowLocalWebhooks
-            );
+            const created = await addAlert(account, alertInput);
             return c.json(jsonRpcResult(id, toolOk(created)));
           }
 
@@ -361,7 +371,7 @@ export function createMcpHandlers(options: {
         }
 
         if (toolName === 'readbell_mark_replied') {
-          const account = await resolveAuthenticatedAccount(storage, c, rawArgs);
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
           const emailId = typeof rawArgs.email_id === 'string' ? rawArgs.email_id : '';
           if (!emailId) {
             return c.json(jsonRpcResult(id, toolErr('email_id is required')));
