@@ -140,13 +140,16 @@ jobs:
           PUBLIC_BASE_URL: ${{ inputs.public_base_url }}
         run: |
           base="${PUBLIC_BASE_URL%/}"
-          health=$(curl -fsS "${base}/health")
-          echo "$health"
-          echo "$health" | grep -q '"ok":true'
-          llms=$(curl -fsS "${base}/llms.txt")
-          echo "$llms" | grep -q 'Readbell'
-          mcp=$(curl -fsS "${base}/mcp")
-          echo "$mcp" | jq -e '.name == "readbell" and .registration == "bounded_public"'
+          fetch_ready() { curl -fsS --retry 6 --retry-all-errors --retry-delay 3 --max-time 5 "$1"; }
+          health=$(fetch_ready "${base}/health")
+          echo "$health" | jq -e '.ok == true and .service == "readBell" and .service_id == "readbell"'
+          llms=$(fetch_ready "${base}/llms.txt")
+          grep -Fq '# readBell hosted quickstart' <<< "$llms"
+          grep -Fq 'Authorization: Bearer' <<< "$llms"
+          skill=$(fetch_ready "${base}/SKILL.md")
+          grep -Fq '# readBell hosted setup for agents' <<< "$skill"
+          mcp=$(fetch_ready "${base}/mcp")
+          echo "$mcp" | jq -e --arg url "${base}/mcp" '.name == "readbell" and .registration == "bounded_public" and .endpoint == $url'
 
   attach_readbell_domain:
     if: github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim' && inputs.operation == 'attach_branded_domain'
