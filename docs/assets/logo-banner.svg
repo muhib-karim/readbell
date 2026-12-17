@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 220" fill="none" role="img" aria-label="Readbell: email-agnostic read receipts and follow-up triggers for AI agents">
+  <rect x="1" y="1" width="878" height="218" rx="16" fill="#0A0B0D" stroke="#1F232B" stroke-width="2"/>
+  <g transform="translate(56, 62)">
+    <rect x="4" y="14" width="64" height="58" rx="10" stroke="#F4F5F7" stroke-width="5"/>
+    <path d="M10 22L36 43L62 22" stroke="#F4F5F7" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="70" cy="24" r="17" fill="#10B981"/>
+    <path d="M62.5 24.5L67.5 29.5L78 19" stroke="#041E14" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="176" y="106" fill="#F4F5F7" font-family="Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="52" font-weight="700" letter-spacing="-1.5">Readbell</text>
+  <text x="176" y="146" fill="#9BA1AE" font-family="Plus Jakarta Sans, Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="21" font-weight="400">Email-agnostic read receipts, bot filtering, and follow-up triggers for AI agents.</text>
+  <text x="176" y="178" fill="#10B981" font-family="JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="500">MCP + REST  |  Cloudflare Workers ($0) + Docker  |  MIT Open Source</text>
+</svg>

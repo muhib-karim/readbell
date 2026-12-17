@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none" role="img" aria-label="Readbell">
+  <rect width="1200" height="630" fill="#0A0B0D"/>
+  <rect x="40" y="40" width="1120" height="550" rx="20" fill="#121418" stroke="#1F232B" stroke-width="2"/>
+  <g transform="translate(104, 152)">
+    <rect x="4" y="14" width="76" height="68" rx="12" stroke="#F4F5F7" stroke-width="5.5"/>
+    <path d="M12 24L42 48L72 24" stroke="#F4F5F7" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="82" cy="26" r="19" fill="#10B981"/>
+    <path d="M74 26.5L79.5 32L91 20.5" stroke="#041E14" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="104" y="330" fill="#F4F5F7" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="68" font-weight="700" letter-spacing="-2">Know when your agent's emails get read.</text>
+  <text x="104" y="395" fill="#9BA1AE" font-family="Plus Jakarta Sans, Inter, sans-serif" font-size="28" font-weight="400">Open tracking, Apple MPP and bot filtering, Telegram / ntfy / webhook push, and follow-up triggers.</text>
+  <text x="104" y="512" fill="#10B981" font-family="JetBrains Mono, ui-monospace, monospace" font-size="22" font-weight="500">github.com/muhib-karim/readbell</text>
+</svg>

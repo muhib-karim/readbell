@@ -1,0 +1,23 @@
+name = "readbell"
+main = "src/worker.ts"
+compatibility_date = "2025-05-01"
+
+# Deploy with:
+#   npx wrangler d1 create readbell-db
+#   (paste the resulting database_id below, or override via Wrangler)
+#   npx wrangler d1 migrations apply readbell-db --remote
+#   npx wrangler deploy
+
+[[d1_databases]]
+binding = "DB"
+database_name = "readbell-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+APP_NAME = "Readbell"
+# Optional: set PUBLIC_BASE_URL to your custom domain or workers.dev URL
+# PUBLIC_BASE_URL = "https://readbell.<your-subdomain>.workers.dev"

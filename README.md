@@ -1,0 +1,180 @@
+<p align="center">
+  <img src="docs/assets/logo-banner.svg" alt="Readbell" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/muhib-karim/readbell/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License"></a>
+  <a href="https://muhib-karim.github.io/readbell"><img src="https://img.shields.io/badge/Docs-Project%20Site-111318?style=flat-square" alt="Project Site"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee"></a>
+</p>
+
+**Readbell** is an open-source, email-agnostic read receipt, bot-filtering, push-alert, and follow-up trigger engine built for AI agents.
+
+Agents no longer send blind. Readbell wraps outgoing HTML or plain-text emails right before your agent sends through **Gmail, Yahoo Mail, Proton Mail, Outlook, Composio, or SMTP**, filters out **Apple Mail Privacy Protection**, **corporate security scanners**, and **sender self-opens**, and pushes clean signals back to your phone or agent.
+
+---
+
+## 1-Prompt Agent Setup
+
+Deploy your own `$0` Cloudflare Worker (below) or local Docker VM, then give your agent (`Instinct`, `GrokBot`, `Claude`, `ChatGPT`, `Cursor`, `Harness`) this prompt:
+
+```text
+Read https://muhib-karim.github.io/readbell/llms.txt and connect my Readbell server at <YOUR_READBELL_URL>. Self-register once, wrap my outgoing emails before sending (with HTML enabled), and send human-only open/click alerts to me.
+```
+
+---
+
+## Why Readbell
+
+- **Works with any mailbox:** Zero Gmail OAuth wall and zero inbox passwords. Wrap emails before sending through Composio, Gmail, Yahoo, Proton Bridge, Outlook, or custom SMTP.
+- **Real signal classification:** Separates `human_likely` opens (and repeat `GoogleImageProxy` loads) from `apple_mpp_prefetch`, `security_scanner` bots (Microsoft Safe Links, Proofpoint, Barracuda, Slackbot), and 20-second `self_open` views.
+- **Built-in push notifications:** Routes human-filtered events straight to **Telegram**, **`ntfy.sh`** (Android/iOS), **Discord**, **Slack**, or **HMAC-SHA256 signed webhooks**.
+- **Autonomous follow-up triggers:** Automatically emits `email.hot_interest` (3+ opens in 30m or a link click), `email.reopened_after_silence` (re-open after 24h+), and `email.unopened_timeout` (unopened & unreplied after 72h).
+- **Privacy-first by architecture:** Message bodies are processed strictly in memory and never stored in the database.
+- **Dual runtime, single TypeScript codebase:** Runs identically on **Cloudflare Workers + D1 ($0/mo free tier)** and **Node 24 + built-in SQLite** (`docker compose up -d`).
+
+---
+
+## Option A: Deploy Free to Cloudflare Workers ($0/month)
+
+Cloudflare Workers free tier includes **100,000 requests/day**, D1 SQLite storage, cron triggers, and automatic HTTPS (`*.workers.dev`) with no credit card required.
+
+[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell)
+
+Or via CLI:
+
+```bash
+git clone https://github.com/muhib-karim/readbell.git
+cd readbell
+npm install
+npx wrangler login
+npx wrangler d1 create readbell-db
+# Update database_id in wrangler.toml with the ID printed above
+npm run cf:migrate:remote
+npm run cf:deploy
+```
+
+---
+
+## Option B: Self-Host on Any VM with Docker or Node 24
+
+```bash
+git clone https://github.com/muhib-karim/readbell.git
+cd readbell
+PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d
+```
+
+Or run directly with Node 24+ (uses built-in `node:sqlite`, zero native compilation):
+
+```bash
+npm install
+PORT=8787 PUBLIC_BASE_URL=http://localhost:8787 npm run dev
+```
+
+---
+
+## Connect Any MCP Client
+
+Point Claude Desktop, Claude Code, Cursor, ChatGPT, or Harness at your `/mcp` Streamable HTTP endpoint:
+
+```json
+{
+  "mcpServers": {
+    "readbell": {
+      "url": "https://your-readbell-worker.workers.dev/mcp"
+    }
+  }
+}
+```
+
+Your agent calls `readbell_register` once (no browser OAuth required) to receive an `rb_live_...` API key, or you can pass `?token=rb_live_...` / `Authorization: Bearer rb_live_...`.
+
+---
+
+## REST Quickstart
+
+```bash
+# 1. Self-register (zero email or OAuth required)
+curl -s -X POST https://your-readbell.example/v1/register \
+  -H "Content-Type: application/json" \
+  -d '{"label":"instinct"}'
+
+# 2. Wrap an outgoing email before sending via Gmail / Yahoo / Proton / Composio
+curl -s -X POST https://your-readbell.example/v1/track \
+  -H "Authorization: Bearer rb_live_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "html": "<p>Hi Alice, here is the <a href=\"https://example.com/proposal\">proposal</a>.</p>",
+    "recipient_hint": "alice@example.com",
+    "subject": "Q3 Proposal",
+    "provider_hint": "proton"
+  }'
+
+# 3. Route human-only opens and follow-up triggers to Telegram or ntfy.sh
+curl -s -X POST https://your-readbell.example/v1/alerts \
+  -H "Authorization: Bearer rb_live_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "channel": "ntfy",
+    "destination": "my-readbell-alerts",
+    "human_only": true
+  }'
+```
+
+> **Composio / Gmail / SMTP Note:** Always pass HTML mode enabled (for example `is_html: true` in Composio Gmail) when sending `tracked_html`, otherwise the tracking pixel renders as literal text.
+
+---
+
+## API & MCP Reference
+
+| Capability | REST Endpoint | MCP Tool | Auth |
+| --- | --- | --- | --- |
+| Self-register agent | `POST /v1/register` | `readbell_register` | None |
+| Wrap HTML or plain text | `POST /v1/track` | `readbell_wrap_email` | API key |
+| List tracked emails | `GET /v1/emails` | — | API key |
+| Inspect single email | `GET /v1/emails/:id` | `readbell_get_email_status` | API key |
+| Poll filtered events | `GET /v1/events` | `readbell_list_events` | API key |
+| Configure push alerts | `POST / GET / DELETE /v1/alerts` | `readbell_configure_alerts` | API key |
+| Cancel timeout on reply | `POST /v1/emails/:id/replied` | `readbell_mark_replied` | API key |
+| Agent discovery docs | `GET /llms.txt`, `GET /SKILL.md` | — | None |
+| Open pixel / Click redirect | `GET /p/:id.gif`, `GET /c/:linkId` | — | Public |
+
+---
+
+## How Readbell Compares
+
+| Product | License | Providers | Free Tier | Bot & MPP Filter | Push Alerts & Timeouts |
+| --- | --- | --- | --- | --- | --- |
+| **Readbell** | **MIT Open Source** | **Any (Gmail, Yahoo, Proton, Composio, SMTP)** | **$0 self-host forever** | **Yes** | **Telegram, ntfy, Discord, Slack, Webhooks + 72h Timeout** |
+| didtheyopen | Closed Source | Any | 25 emails total trial ($9/mo+) | Yes | Webhooks + Feed |
+| openedyet | Closed Source | Any | Beta only (paid tiers planned) | Yes | Agent polling |
+| Mailsuite MCP | Closed Source | Gmail only | 1st open only + watermark | Basic | App push |
+| MailTrackMCP | Open Source | Any | Self-host only | Basic | Pull only |
+
+---
+
+## Open-Core Roadmap & Support
+
+Readbell's core engine, MCP server, bot classifier, push alerts, and follow-up triggers are **MIT open source forever**. A managed Pro Cloud service is planned for users who prefer zero-maintenance hosted infrastructure with custom tracking domains (`t.yourdomain.com`), tracked PDF attachments, and managed mobile notifications.
+
+If Readbell saves you time or helps power your agent workflows:
+
+<p>
+  <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="44">
+  </a>
+</p>
+
+---
+
+## Development
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run cf:dry-run
+```
+
+MIT License. Built by [muhib-karim](https://github.com/muhib-karim).

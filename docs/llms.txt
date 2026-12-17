@@ -1,0 +1,38 @@
+# Readbell
+
+> Email-agnostic open & click tracking, Apple MPP/bot noise filtering, push alerts, and follow-up triggers for AI agents.
+
+Repository: https://github.com/muhib-karim/readbell
+Project Site: https://muhib-karim.github.io/readbell
+Full Agent Skill: https://muhib-karim.github.io/readbell/SKILL.md
+
+## Architecture Summary
+
+Readbell is an open-source TypeScript + Hono sidecar that runs identically on:
+- Cloudflare Workers + D1 ($0/month free tier, 100k req/day)
+- Any VM or container with Node 24 built-in SQLite (`docker compose up -d`)
+
+It never touches inbox OAuth credentials and never stores email bodies. Instead, an agent sends outgoing HTML or plain text through `POST <BASE_URL>/v1/track` (or MCP tool `readbell_wrap_email`), receives `tracked_html` with a 1x1 pixel and tracked links, and sends via Gmail, Yahoo Mail, Proton Mail, Outlook, Composio, or SMTP.
+
+## Quick Agent Workflow
+
+1. Register without OAuth or password:
+   - REST: `POST <BASE_URL>/v1/register` -> returns `api_key` (`rb_live_...`), `mcp_url`, `rest_base_url`
+   - MCP (`<BASE_URL>/mcp`): call `readbell_register`
+2. Wrap outgoing email before sending:
+   - REST: `POST <BASE_URL>/v1/track` with `Authorization: Bearer <api_key>`
+   - MCP: `readbell_wrap_email`
+   - Note for Composio Gmail/Outlook tools: pass HTML enabled (`is_html: true`) when sending `tracked_html`.
+3. Receive clean human-only signals & follow-up triggers:
+   - Push (`POST <BASE_URL>/v1/alerts` / `readbell_configure_alerts`): `webhook` (HMAC-SHA256 signed), `telegram`, `ntfy`, `discord`, `slack`
+   - Pull (`GET <BASE_URL>/v1/events?human_only=true` / `readbell_list_events`)
+4. Cancel unopened follow-up trigger on reply:
+   - `POST <BASE_URL>/v1/emails/:id/replied` or `readbell_mark_replied`
+
+## Classified Signals & Triggers
+
+- `human_likely` (high/medium confidence): genuine recipient open or click outside the 20s self-open window.
+- `apple_mpp_prefetch`, `security_scanner`, `self_open` (low confidence): stored for inspection (`human_only=false`) and suppressed from human-only alerts.
+- `email.hot_interest`: 3+ human opens within 30 minutes or a tracked link click.
+- `email.reopened_after_silence`: human re-open 24h+ after the previous open.
+- `email.unopened_timeout`: still unopened and unreplied after `unopened_timeout_hours` (default 72h).
