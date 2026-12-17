@@ -4,21 +4,24 @@ on:
   workflow_dispatch:
     inputs:
       public_base_url:
-        description: "Optional PUBLIC_BASE_URL (e.g. https://readbell.ai-dev-2024.workers.dev or https://readbell.muhibkarim.me)"
-        required: false
+        description: "Exact Readbell Pro Workers URL or already provisioned Pro custom domain"
+        required: true
         type: string
-        default: ""
+        default: "https://readbell.ai-dev-2024.workers.dev"
 
 permissions:
   contents: read
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Verify Cloudflare secrets
         env:
@@ -36,15 +39,16 @@ jobs:
           fi
 
       - name: Setup Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
           cache: "npm"
 
       - name: Install dependencies and typecheck
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run typecheck
+          npm test
 
       - name: Configure ephemeral wrangler.toml
         env:
@@ -52,13 +56,21 @@ jobs:
           PUBLIC_BASE_URL: ${{ inputs.public_base_url }}
         run: |
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, tomllib
           from pathlib import Path
 
           p = Path("wrangler.toml")
           text = p.read_text()
+          config = tomllib.loads(text)
+          databases = config.get("d1_databases", [])
+          if config.get("name") != "readbell" or len(databases) != 1 or databases[0].get("binding") != "DB" or databases[0].get("database_name") != "readbell-db" or config.get("routes") or config.get("route"):
+              raise SystemExit("Expected only the dedicated Readbell Worker and database binding")
           d1_id = os.environ["CF_D1_ID"].strip()
           pub = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+          if pub not in {"https://readbell.ai-dev-2024.workers.dev", "https://readbell.muhibkarim.me"}:
+              raise SystemExit("Expected the Readbell Pro deployment URL")
+          if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", d1_id):
+              raise SystemExit("Expected a D1 database UUID")
 
           text, count = re.subn(
               r'database_id\s*=\s*"[^"]*"',
@@ -76,7 +88,6 @@ jobs:
               if not line.startswith("ALLOW_LOCAL_WEBHOOKS")
               and not line.startswith("PUBLIC_BASE_URL")
           ]
-          out.append('ALLOW_LOCAL_WEBHOOKS = "false"')
           if pub:
               out.append(f'PUBLIC_BASE_URL = {json.dumps(pub)}')
           p.write_text("\n".join(out) + "\n")
@@ -86,12 +97,37 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+          WRANGLER_SEND_METRICS: "false"
         run: |
-          npx wrangler d1 migrations apply readbell-db --remote
-          npx wrangler deploy
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"].strip()
+          database = os.environ["CLOUDFLARE_D1_DATABASE_ID"].strip()
+          if not re.fullmatch(r"[0-9a-f]{32}", account) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", database):
+              raise SystemExit("Invalid account or D1 identifier")
+          req = urllib.request.Request(
+              f"https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}",
+              headers={"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"], "Accept": "application/json"},
+          )
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=15) as res:
+                  response = json.load(res)
+          except (OSError, ValueError):
+              raise SystemExit("Unable to verify the dedicated Readbell database") from None
+          item = response.get("result", {})
+          if not response.get("success") or item.get("uuid") != database or item.get("name") != "readbell-db":
+              raise SystemExit("The supplied database is not the dedicated Readbell database")
+          PY
+          ./node_modules/.bin/wrangler d1 migrations apply readbell-db --remote
+          ./node_modules/.bin/wrangler deploy
 
       - name: Smoke check live Worker endpoint
-        if: ${{ inputs.public_base_url != '' }}
         env:
           PUBLIC_BASE_URL: ${{ inputs.public_base_url }}
         run: |
@@ -101,3 +137,5 @@ jobs:
           echo "$health" | grep -q '"ok":true'
           llms=$(curl -fsS "${base}/llms.txt")
           echo "$llms" | grep -q 'Readbell'
+          mcp=$(curl -fsS "${base}/mcp")
+          echo "$mcp" | jq -e '.name == "readbell" and .registration == "bounded_public"'
