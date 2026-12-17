@@ -1,15 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none" role="img" aria-label="readBell">
-  <rect width="1200" height="630" fill="#0A0B0D"/>
-  <rect x="40" y="40" width="1120" height="550" rx="20" fill="#121418" stroke="#1F232B" stroke-width="2"/>
-  <g transform="translate(104, 128)">
-    <rect x="4" y="14" width="76" height="68" rx="12" stroke="#F4F5F7" stroke-width="5.5"/>
-    <path d="M12 24L42 48L72 24" stroke="#F4F5F7" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="82" cy="26" r="19" fill="#C62828" stroke="#121418" stroke-width="5"/>
-    <path d="M74 26.5L79.5 32L91 20.5" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <clipPath id="og-clip">
+      <rect x="40" y="40" width="1120" height="550" rx="20"/>
+    </clipPath>
+  </defs>
+  <rect width="1200" height="630" fill="#F8F9FA"/>
+  <g clip-path="url(#og-clip)">
+    <rect x="40" y="40" width="1120" height="550" fill="#FFFFFF"/>
+    <rect x="40" y="40" width="1120" height="6" fill="#C62828"/>
+
+    <!-- Brand mark + wordmark -->
+    <g transform="translate(104, 118)">
+      <rect x="0" y="0" width="96" height="96" rx="18" fill="#C62828"/>
+      <rect x="18" y="28" width="48" height="42" rx="7" stroke="#FFFFFF" stroke-width="4.5"/>
+      <path d="M24 36L42 50L60 36" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="68" cy="30" r="14" fill="#FFFFFF" stroke="#C62828" stroke-width="3.5"/>
+      <path d="M62 30.3L66 34.3L74 26.3" stroke="#C62828" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="122" y="64" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-1.2">readBell</text>
+    </g>
+
+    <text x="104" y="318" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="56" font-weight="700" letter-spacing="-1.5">Email tracking for AI agents.</text>
+    <text x="104" y="390" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="25" font-weight="400">Open tracking, Apple MPP &amp; bot filtering, push alerts,</text>
+    <text x="104" y="428" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="25" font-weight="400">and 72h follow-up triggers for any mailbox.</text>
+
+    <line x1="104" y1="482" x2="1096" y2="482" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="104" y="534" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="20" font-weight="600">readbell.muhibkarim.me  ·  github.com/muhib-karim/readbell</text>
   </g>
-  <text x="104" y="302" fill="#F4F5F7" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-1.6">Know when your agent's</text>
-  <text x="104" y="370" fill="#F4F5F7" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-1.6">emails get read.</text>
-  <text x="104" y="432" fill="#9BA1AE" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="400">Email-agnostic open &amp; click tracking with Apple MPP and bot filtering,</text>
-  <text x="104" y="468" fill="#9BA1AE" font-family="'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="400">Telegram / ntfy / webhook push alerts, and 72h follow-up triggers.</text>
-  <text x="104" y="538" fill="#FCA5A5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" font-weight="500">readbell.muhibkarim.me  ·  github.com/muhib-karim/readbell</text>
+  <rect x="40" y="40" width="1120" height="550" rx="20" stroke="#E5E7EB" stroke-width="2"/>
 </svg>
