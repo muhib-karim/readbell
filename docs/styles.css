@@ -19,7 +19,7 @@
   --accent-dark: #10B981;
   --on-accent-light: #FFFFFF;
   --on-accent-dark: #041E14;
-  --amber-light: #B45309;
+  --amber-light: #92400E;
   --amber-dark: #F59E0B;
   --scrollbar-track-light: #EAE8E1;
   --scrollbar-track-dark: #14171D;
@@ -571,7 +571,7 @@ h3 {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--hairline);
-  border-left: 3px solid transparent;
+  border-inline-start: 3px solid transparent;
   color: var(--ink);
   font-family: var(--font-sans);
   cursor: pointer;
@@ -588,7 +588,7 @@ h3 {
 
 .scenario-item[aria-checked="true"] {
   background-color: var(--surface-elevated);
-  border-left-color: var(--accent);
+  border-inline-start-color: var(--accent);
 }
 
 .scenario-title {

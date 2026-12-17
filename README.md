@@ -168,7 +168,7 @@ If Readbell saves you time or helps power your agent workflows:
 
 ---
 
-## Development
+## Development & Cloud End-User QA
 
 ```bash
 npm install
@@ -176,5 +176,11 @@ npm run typecheck
 npm test
 npm run cf:dry-run
 ```
+
+Every push, pull request, and nightly cron (`0 4 * * *`) also runs **[End-User Cloud QA](.github/workflows/e2e-end-user.yml)** on GitHub Actions across:
+
+- **Web personas (`docs/`):** desktop & mobile viewports, dark & light themes, Chromium / Firefox / WebKit, RTL (`dir="rtl"`), `200%` text scaling + WCAG 2.1 AA (`@axe-core/playwright`), degraded/offline CDN simulation, keyboard navigation, and real-browser tracking pixel + redirect rendering.
+- **Live runtime parity (`e2e/src/runtime-agent-runner.ts`):** blind cold-start discovery (`/llms.txt`, `/SKILL.md`), REST lifecycle, HMAC-signed live webhook delivery, Streamable HTTP `/mcp`, timeout cancellation, and production SSRF blocking across `cloudflare-workers-d1` (`wrangler dev`), `node24-sqlite`, and `docker-container`.
+- **Optional LLM exploration (`.github/workflows/e2e-llm-exploratory.yml`):** set `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` in **Settings -> Secrets and variables -> Actions** to run autonomous `agent-labs-dev/bugpatrol` sessions.
 
 MIT License. Built by [muhib-karim](https://github.com/muhib-karim).

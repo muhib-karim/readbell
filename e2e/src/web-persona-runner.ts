@@ -327,24 +327,23 @@ async function main() {
     const page = await context.newPage();
 
     if (persona.dir === 'rtl' || persona.textScalePct !== 100) {
+      const dirExpr =
+        persona.dir === 'rtl'
+          ? "document.documentElement.setAttribute('dir', 'rtl'); document.documentElement.setAttribute('lang', 'ar');"
+          : '';
+      const scaleExpr =
+        persona.textScalePct !== 100
+          ? `document.documentElement.style.fontSize = '${persona.textScalePct}%';`
+          : '';
       await page.addInitScript(
-        ({ dir, scale }) => {
-          const applySettings = () => {
-            if (dir === 'rtl') {
-              document.documentElement.setAttribute('dir', 'rtl');
-              document.documentElement.setAttribute('lang', 'ar');
-            }
-            if (scale !== 100) {
-              document.documentElement.style.fontSize = `${scale}%`;
-            }
-          };
+        `(() => {
+          const run = () => { ${dirExpr} ${scaleExpr} };
           if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', applySettings);
+            document.addEventListener('DOMContentLoaded', run);
           } else {
-            applySettings();
+            run();
           }
-        },
-        { dir: persona.dir, scale: persona.textScalePct }
+        })();`
       );
     }
 
@@ -772,13 +771,6 @@ async function main() {
         };
 
         const emailPage = await context!.newPage();
-        await emailPage.route('https://example.org/proposal', async (route) => {
-          await route.fulfill({
-            status: 200,
-            contentType: 'text/html; charset=utf-8',
-            body: '<!doctype html><html><body><h1>Proposal Loaded</h1></body></html>',
-          });
-        });
 
         const pixelResponsePromise = emailPage.waitForResponse(
           (res) => res.url().includes(`/p/${tracked.email_id}.gif`),
@@ -807,13 +799,30 @@ async function main() {
           });
         }
 
-        await Promise.all([
-          emailPage.waitForURL('https://example.org/proposal', { timeout: 10000 }),
-          emailPage.locator('a').first().click(),
-        ]);
-        const destHeading = await emailPage.locator('h1').innerText();
-        if (!destHeading.includes('Proposal Loaded')) {
-          throw new Error('Tracked link click redirect did not reach target document');
+        const clickResPromise = emailPage.waitForResponse(
+          (res) => res.url().includes('/c/'),
+          { timeout: 10000 }
+        );
+        // Prevent external network call to example.org after redirect while letting real /c/:id run
+        await emailPage.route('https://example.org/**', async (route) => {
+          await route.abort();
+        });
+        await emailPage.locator('a').first().click().catch(() => undefined);
+        const clickRes = await clickResPromise;
+        const redirectLoc = clickRes.headers()['location'] ?? '';
+        if (clickRes.status() !== 302 || redirectLoc !== 'https://example.org/proposal') {
+          throw new Error(
+            `Tracked link click returned ${clickRes.status()} -> "${redirectLoc}"`
+          );
+        }
+
+        const statusRes = await fetch(
+          `${readbellApiUrl}/v1/emails/${tracked.email_id}`,
+          { headers: { Authorization: `Bearer ${reg.api_key}` } }
+        );
+        const statusJson = (await statusRes.json()) as { click_count: number };
+        if (statusJson.click_count < 1) {
+          throw new Error('Click from real browser did not increment email click_count');
         }
         await emailPage.close();
       });

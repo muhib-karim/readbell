@@ -263,6 +263,7 @@ function selectScenario(key) {
   for (const btn of scenarioButtons) {
     const active = btn.getAttribute('data-scenario') === key;
     btn.setAttribute('aria-checked', String(active));
+    btn.setAttribute('tabindex', active ? '0' : '-1');
   }
   if (simStatusLabel) {
     simStatusLabel.textContent = data.status;

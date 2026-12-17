@@ -18,7 +18,7 @@ Readbell presents technical clarity with calm editorial restraint. Every surface
 The palette is locked to three neutral surface/ink tiers and one functional accent (`<= 10%` of viewport area), adapting natively via `color-scheme: light dark` and `light-dark()` with `@media (prefers-color-scheme: dark)` fallbacks.
 
 - **Signal Emerald (`accent`):** `#047857` (light) / `#10B981` (dark) — reserved strictly for the primary CTA, active interactive indicator, and verified human-open status inside data tables and live simulator outputs.
-- **Semantic Alert Amber (`amber`):** `#B45309` (light) / `#F59E0B` (dark) — restricted strictly to `reopened_after_silence` and `unopened_timeout` semantic rows inside interactive event logs and reference tables.
+- **Semantic Alert Amber (`amber`):** `#92400E` (light) / `#F59E0B` (dark) — restricted strictly to `reopened_after_silence` and `unopened_timeout` semantic rows inside interactive event logs and reference tables.
 
 ```yaml
 colors:
@@ -33,7 +33,7 @@ colors:
     hairline-strong: "#CFCCC3"
     accent: "#047857"
     on-accent: "#FFFFFF"
-    amber: "#B45309"
+    amber: "#92400E"
   dark:
     canvas: "#0A0B0D"
     surface-card: "#121418"

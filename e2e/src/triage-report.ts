@@ -190,12 +190,23 @@ function main() {
   if (highConfidenceBugs.length > 0) {
     lines.push('## Blocking High-Confidence Product Bugs');
     lines.push('');
+    const grouped = new Map<string, { bug: Finding; scopes: string[] }>();
     for (const bug of highConfidenceBugs) {
+      const key = `${bug.category}::${bug.title}`;
+      const scope = `${bug.surface}/${bug.persona}`;
+      const entry = grouped.get(key);
+      if (entry) {
+        if (!entry.scopes.includes(scope)) entry.scopes.push(scope);
+      } else {
+        grouped.set(key, { bug, scopes: [scope] });
+      }
+    }
+    for (const { bug, scopes } of grouped.values()) {
       lines.push(
-        `- **[${bug.category.toUpperCase()}] ${bug.title}** (\`${bug.surface}\` / \`${bug.persona}\`): ${bug.detail}`
+        `- **[${bug.category.toUpperCase()}] ${bug.title}** (${scopes.map((s) => `\`${s}\``).join(', ')}): ${bug.detail}`
       );
       console.log(
-        `::error title=${escapeAnnotation(`[${bug.surface}/${bug.persona}] ${bug.title}`)}::${escapeAnnotation(bug.detail)}`
+        `::error title=${escapeAnnotation(`[${scopes.join(', ')}] ${bug.title}`)}::${escapeAnnotation(bug.detail)}`
       );
     }
     lines.push('');
