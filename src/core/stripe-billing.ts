@@ -134,8 +134,13 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
     const observedAt = clock();
     const expand = new URLSearchParams([['expand[]','line_items'],['expand[]','subscription'],['expand[]','subscription.latest_invoice']]);
     const session = await stripe(`checkout/sessions/${encodeURIComponent(sessionId)}?${expand}`);
+    const conversion = object(session.currency_conversion);
+    const validUsd = session.currency === 'usd' && session.amount_subtotal === 500;
+    const validAdaptive = typeof session.currency === 'string' && /^[a-z]{3}$/.test(session.currency)
+      && integer(session.amount_subtotal) && session.amount_subtotal > 0
+      && conversion.source_currency === 'usd' && conversion.amount_subtotal === 500;
     if (session.id !== sessionId || session.payment_link !== config.paymentLinkId || session.livemode !== config.live
-      || session.mode !== 'subscription' || session.currency !== 'usd' || session.amount_subtotal !== 500
+      || session.mode !== 'subscription' || (!validUsd && !validAdaptive)
       || !exactlyOneExpected(session.line_items)) return null;
     if (session.status !== 'complete' || session.payment_status !== 'paid') return null;
     const subscription = object(session.subscription);

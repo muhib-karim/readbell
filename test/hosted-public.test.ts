@@ -94,4 +94,23 @@ describe('bounded public hosting', () => {
     expect((await policy.deliver(CALLBACK,init(a.account_id))).ok).toBe(false);
     expect(fakeFetch).toHaveBeenCalledTimes(1);
   });
+
+  it('routes signup to limiter and api/pixel/webhook traffic to burstLimiter when configured', async () => {
+    const signupCalls: string[] = [];
+    const burstCalls: string[] = [];
+    const policy = mode({
+      limiter: { limit: async ({ key }) => { signupCalls.push(key); return { success: true }; } },
+      burstLimiter: { limit: async ({ key }) => { burstCalls.push(key); return { success: true }; } },
+    });
+    expect(await policy.edge('1.2.3.4', 'signup')).toBe(true);
+    expect(await policy.edge('1.2.3.4', 'api')).toBe(true);
+    expect(await policy.edge('1.2.3.4', 'pixel')).toBe(true);
+    expect(await policy.edge('1.2.3.4', 'webhook')).toBe(true);
+    expect(signupCalls).toEqual(['signup:1.2.3.4']);
+    expect(burstCalls).toEqual(['api:1.2.3.4', 'pixel:1.2.3.4', 'webhook:1.2.3.4']);
+
+    const failClosed = mode({ limiter: undefined, burstLimiter: undefined });
+    expect(await failClosed.edge('1.2.3.4', 'api')).toBe(false);
+    expect(await failClosed.edge('1.2.3.4', 'webhook')).toBe(false);
+  });
 });

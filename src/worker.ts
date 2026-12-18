@@ -18,6 +18,7 @@ export interface Env {
   READBELL_REGISTRATION_TOKEN?: string;
   READBELL_PUBLIC_SIGNUP?: string;
   READBELL_RATE_LIMITER?: EdgeRateLimiter;
+  READBELL_BURST_LIMITER?: EdgeRateLimiter;
   READBELL_WEBHOOK_BINDINGS?: string;
   READBELL_CLICK_ORIGINS?: string;
   READBELL_STRIPE_MODE?: 'test' | 'live';
@@ -29,7 +30,7 @@ export interface Env {
 
 function managedPolicy(env: Env, storage: D1Adapter) {
   if (env.READBELL_PUBLIC_SIGNUP !== 'true') return undefined;
-  return createHostedPublicPolicy({ storage, planFor: (id) => storage.getHostedPlan(id), limiter: env.READBELL_RATE_LIMITER, webhookBindings: env.READBELL_WEBHOOK_BINDINGS, clickOrigins: env.READBELL_CLICK_ORIGINS });
+  return createHostedPublicPolicy({ storage, planFor: (id) => storage.getHostedPlan(id), limiter: env.READBELL_RATE_LIMITER, burstLimiter: env.READBELL_BURST_LIMITER, webhookBindings: env.READBELL_WEBHOOK_BINDINGS, clickOrigins: env.READBELL_CLICK_ORIGINS });
 }
 
 export default {

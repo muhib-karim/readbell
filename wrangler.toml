@@ -29,6 +29,13 @@ namespace_id = "826351709"
   limit = 16
   period = 60
 
+[[ratelimits]]
+name = "READBELL_BURST_LIMITER"
+namespace_id = "826351710"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
 [observability]
 enabled = false
 
