@@ -570,6 +570,21 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
     </footer>
 
     <script src="app.js" defer></script>
-    <script type="module" defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"8bf87b431fe64cdab6b82a4bbee418e6"}'></script>
+    <script id="readbell-site-analytics">
+      (() => {
+        const { origin, pathname, search, hash } = window.location;
+        if (origin !== "https://muhib-karim.github.io" || pathname !== "/readbell/" || search || hash) return;
+        if (document.referrer) {
+          const source = new URL(document.referrer);
+          if (source.search || source.hash || source.username || source.password) return;
+        }
+        const beacon = document.createElement("script");
+        beacon.type = "module";
+        beacon.src = "https://static.cloudflareinsights.com/beacon.min.js";
+        beacon.referrerPolicy = "no-referrer";
+        beacon.setAttribute("data-cf-beacon", JSON.stringify({ token: "8bf87b431fe64cdab6b82a4bbee418e6" }));
+        document.head.appendChild(beacon);
+      })();
+    </script>
   </body>
 </html>
