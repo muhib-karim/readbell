@@ -93,8 +93,12 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
     try {
       const response = await (options.fetcher ?? fetch)(`https://api.stripe.com/v1/${path}`, {
         method:'GET', headers:{Authorization:`Bearer ${config.apiKey}`,Accept:'application/json'},
-        redirect:'error', signal:AbortSignal.timeout(8000),
+        redirect:'manual', signal:AbortSignal.timeout(8000),
       });
+      // Never follow or forward a redirect with the Stripe credential.
+      if (response.redirected || (response.status >= 300 && response.status < 400)) {
+        throw new Error('Unexpected Stripe redirect');
+      }
       if (response.status === 404) throw new ServiceError(404, 'billing_checkout_not_found', 'This checkout could not be verified.');
       if (!response.ok) throw new Error('Stripe did not return success');
       return object(await response.json());
