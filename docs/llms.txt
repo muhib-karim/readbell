@@ -9,6 +9,10 @@
 - [Remote MCP endpoint](https://readbell.muhibkarim.me/mcp): Streamable HTTP.
 - [REST base URL](https://readbell.muhibkarim.me): use `Authorization: Bearer <api_key>` on authenticated REST and MCP requests. Keep the key private.
 
+1. If you do not already have an account key, register once with `readbell_register` or `POST /v1/register`. Save the returned key privately.
+2. For an email you are authorized to send and track, call `readbell_wrap_email` or `POST /v1/track` with `text` or `html` and `track_clicks: false`. Save the `email_id` and send `tracked_html` as HTML through your existing provider (for clients that use this setting, set `is_html: true`).
+3. Check message status with `readbell_get_email_status` or `GET /v1/emails/<email_id>`. When a reply arrives, call `readbell_mark_replied` or `POST /v1/emails/<email_id>/replied`.
+
 For hosted accounts, start with click tracking off. Click destinations and signed outbound webhook destinations require operator approval. Other push channels are self-hosted only.
 
 ## Project and self-hosting
