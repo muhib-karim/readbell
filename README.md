@@ -1,8 +1,12 @@
-<p align="center">
-  <a href="https://muhib-karim.github.io/readbell/">
-    <img src="docs/assets/logo-banner.svg" alt="readBell — Email-agnostic read receipts, bot filtering & follow-up triggers for AI agents" width="100%">
-  </a>
-</p>
+# readBell
+
+Open-source email tracking and follow-up triggers for AI agents. Connect through MCP or REST and keep using your existing email provider.
+
+**[Visit the site](https://muhib-karim.github.io/readbell/)** · **[Connect your agent](https://readbell.muhibkarim.me/llms.txt)** · [Self-host](#option-b-self-host-on-any-vm-with-docker-or-node-24)
+
+[![readBell's signal simulator classifies an Apple Mail Privacy Protection prefetch and suppresses its alert](readbell-signal-demo.png)](https://muhib-karim.github.io/readbell/#signals)
+
+*Signal simulator with example data: readBell suppresses an Apple Mail Privacy Protection prefetch. An open signal is not proof of reading.*
 
 <p align="center">
   <a href="https://github.com/muhib-karim/readbell/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
@@ -10,28 +14,10 @@
   <a href="https://github.com/muhib-karim/readbell/releases"><img src="https://img.shields.io/github/v/release/muhib-karim/readbell?style=flat-square&color=C62828&label=Release" alt="Latest Release"></a>
   <a href="https://github.com/muhib-karim/readbell/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/readbell/total?style=flat-square&color=C62828&label=Downloads" alt="Downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-C62828?style=flat-square" alt="MIT License"></a>
-  <a href="https://muhib-karim.github.io/readbell/"><img src="https://img.shields.io/badge/Live%20Site-Project%20Home-111827?style=flat-square" alt="Live Project Site"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee"></a>
 </p>
 
-<p align="center">
-  <a href="https://muhib-karim.github.io/readbell/"><strong>Live Project Site</strong></a> ·
-  <a href="https://readbell.muhibkarim.me/llms.txt"><strong>Hosted Quickstart (llms.txt)</strong></a> ·
-  <a href="https://readbell.muhibkarim.me/SKILL.md"><strong>SKILL.md</strong></a> ·
-  <a href="https://github.com/muhib-karim/readbell/releases/tag/v0.1.0"><strong>Download v0.1.0</strong></a> ·
-  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell"><strong>Deploy Free to Cloudflare</strong></a> ·
-  <a href="#pricing"><strong>readBell pricing</strong></a>
-</p>
-
-**readBell** is an open-source, email-agnostic read receipt, bot-filtering, push-alert, and follow-up trigger engine built for AI agents.
-
-Agents no longer send blind. **readBell** wraps outgoing HTML or plain-text emails right before your agent sends through **Gmail, Yahoo Mail, Proton Mail, Outlook, Composio, or SMTP**, filters out **Apple Mail Privacy Protection**, **corporate security scanners**, and **sender self-opens**, and surfaces clean human engagement signals.
-
-<p align="center">
-  <a href="https://muhib-karim.github.io/readbell/">
-    <img src="docs/assets/readbell-poster.png" alt="readBell — Email tracking for AI agents (MCP, REST, Open Source)" width="100%">
-  </a>
-</p>
+[Agent skill](https://readbell.muhibkarim.me/SKILL.md) · [Download v0.1.0](https://github.com/muhib-karim/readbell/releases/tag/v0.1.0) · [Pricing](#pricing)
 
 ---
 
