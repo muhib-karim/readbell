@@ -20,7 +20,7 @@
   <a href="https://readbell.muhibkarim.me/SKILL.md"><strong>SKILL.md</strong></a> ·
   <a href="https://github.com/muhib-karim/readbell/releases/tag/v0.1.0"><strong>Download v0.1.0</strong></a> ·
   <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell"><strong>Deploy Free to Cloudflare</strong></a> ·
-  <a href="#pricing"><strong>Get readBell Pro</strong></a>
+  <a href="#pricing"><strong>readBell pricing</strong></a>
 </p>
 
 **readBell** is an open-source, email-agnostic read receipt, bot-filtering, push-alert, and follow-up trigger engine built for AI agents.
@@ -202,7 +202,7 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 
 <a id="pricing"></a>
 
-## Pricing & Buy readBell Pro
+## readBell plans and pricing
 
 **readBell**'s core engine, MCP server, bot classifier, push alerts, and follow-up triggers are **MIT open source forever**.
 
@@ -210,14 +210,12 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 | --- | --- | --- |
 | **Free Hosted** (`readbell.muhibkarim.me`) | **$0/mo** | Zero-setup open tracking, Apple MPP/bot filtering, MCP + REST |
 | **Self-Hosted** (`Cloudflare / Docker`) | **$0 forever** | Unlimited emails, click tracking, all push channels (Telegram, ntfy, Discord, Slack, Webhooks) |
-| **readBell Pro Managed** | **$5/mo** | Higher daily quotas, approved signed webhooks, custom click-tracking origins & domain (`t.yourdomain.com`) |
+| **readBell Pro Hosted** | **US$5/month** | Up to 2,500 tracks, 10,000 events, and 100 approved webhook configurations per account per day. Webhook destinations and click tracking require approval. |
 
-<!-- STRIPE_PRO_CHECKOUT_URL: Instinct replaces href with live buy.stripe.com link -->
+<!-- STRIPE_PRO_CHECKOUT_URL: replace only after successful Stripe verification -->
+Pro checkout is not yet available. [Privacy and terms](https://muhib-karim.github.io/readbell/privacy.html) · [Support](mailto:contact@muhibkarim.me)
+
 <p align="center">
-  <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
-    <img src="https://img.shields.io/badge/Get%20readBell%20Pro-%245%2Fmo-C62828?style=for-the-badge" alt="Get readBell Pro" height="40">
-  </a>
-  &nbsp;&nbsp;
   <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
     <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="40">
   </a>
