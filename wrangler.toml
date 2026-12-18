@@ -4,6 +4,9 @@ compatibility_date = "2025-05-01"
 workers_dev = true
 preview_urls = false
 
+[build]
+command = "node src/core/build-branded-site.mjs"
+
 # Deploy with:
 #   npx wrangler d1 create readbell-db
 #   (paste the resulting database_id below, or override via Wrangler)

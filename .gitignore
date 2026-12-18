@@ -12,3 +12,4 @@ data/
 .DS_Store
 coverage/
 scratch/
+/src/generated/readbell-branded-site.ts
