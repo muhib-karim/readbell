@@ -140,16 +140,32 @@ jobs:
           PUBLIC_BASE_URL: ${{ inputs.public_base_url }}
         run: |
           base="${PUBLIC_BASE_URL%/}"
-          fetch_ready() { curl -fsS --retry 6 --retry-all-errors --retry-delay 3 --max-time 5 "$1"; }
-          health=$(fetch_ready "${base}/health")
-          echo "$health" | jq -e '.ok == true and .service == "readBell" and .service_id == "readbell"'
-          llms=$(fetch_ready "${base}/llms.txt")
-          grep -Fq '# readBell hosted quickstart' <<< "$llms"
-          grep -Fq 'Authorization: Bearer' <<< "$llms"
-          skill=$(fetch_ready "${base}/SKILL.md")
-          grep -Fq '# readBell hosted setup for agents' <<< "$skill"
-          mcp=$(fetch_ready "${base}/mcp")
-          echo "$mcp" | jq -e --arg url "${base}/mcp" '.name == "readbell" and .registration == "bounded_public" and .endpoint == $url'
+          fetch_once() { curl -fsS --max-time 6 "$1"; }
+          smoke_once() {
+            local health llms skill mcp
+            health=$(fetch_once "${base}/health") || return 1
+            jq -e '.ok == true and .service == "readBell" and .service_id == "readbell"' <<< "$health" || return 1
+            llms=$(fetch_once "${base}/llms.txt") || return 1
+            grep -Fq '# readBell hosted quickstart' <<< "$llms" || return 1
+            grep -Fq 'Authorization: Bearer' <<< "$llms" || return 1
+            skill=$(fetch_once "${base}/SKILL.md") || return 1
+            grep -Fq '# readBell hosted setup for agents' <<< "$skill" || return 1
+            mcp=$(fetch_once "${base}/mcp") || return 1
+            jq -e --arg url "${base}/mcp" '.name == "readbell" and .registration == "bounded_public" and .endpoint == $url' <<< "$mcp"
+          }
+          attempts=8
+          for ((attempt=1; attempt<=attempts; attempt++)); do
+            if smoke_once; then
+              echo "All readBell smoke checks passed on attempt $attempt."
+              exit 0
+            fi
+            if ((attempt < attempts)); then
+              echo "The deployed endpoint contract is not ready on attempt $attempt; retrying."
+              sleep 5
+            fi
+          done
+          echo "::error::The deployed endpoint contract did not pass after $attempts attempts."
+          exit 1
 
   attach_readbell_domain:
     if: github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim' && inputs.operation == 'attach_branded_domain'
