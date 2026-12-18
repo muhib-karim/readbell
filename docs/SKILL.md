@@ -1,50 +1,23 @@
 ---
 name: readbell
-description: Enable email-agnostic open tracking, click tracking, Apple MPP/bot noise filtering, push notifications, and follow-up triggers for outgoing emails across Gmail, Yahoo, Proton, Outlook, Composio, and SMTP.
+description: Check email engagement signals and follow-up triggers via MCP or REST for authorized outgoing email. Use the hosted service or self-host readBell.
 ---
 
-# Readbell Email Tracking Skill
+# readBell email engagement skill
 
-Use Readbell whenever the user wants read receipts, link click tracking, instant push alerts, or automatic follow-up triggers for emails sent by an AI agent across any connected mail provider.
+## Hosted service
 
-Repository: https://github.com/muhib-karim/readbell
-Project Site: https://muhib-karim.github.io/readbell
+- REST base URL: https://readbell.muhibkarim.me
+- Remote MCP (Streamable HTTP): https://readbell.muhibkarim.me/mcp
+- Live setup instructions: https://readbell.muhibkarim.me/SKILL.md
+- Quickstart: https://readbell.muhibkarim.me/llms.txt
 
-## 1. Point at a Readbell Endpoint
+1. Use the existing account key if available. Otherwise, register once with `readbell_register` or `POST /v1/register`. Store the returned key privately. Send it in the `Authorization: Bearer <api_key>` header for authenticated REST or MCP calls; never put it in tool arguments, URLs, chat or shared files. Use REST if the MCP client cannot set the header.
+2. When authorized to send and track an email, use `readbell_wrap_email` or `POST /v1/track`, with `track_clicks: false` to start. Save the returned `email_id` and send `tracked_html` as HTML through the existing mail provider. readBell does not send the email.
+3. Check the message with `readbell_get_email_status` or `GET /v1/emails/<email_id>`. Open signals are estimates, not proof of reading. If a reply arrives, call `readbell_mark_replied` or `POST /v1/emails/<email_id>/replied`.
 
-Readbell runs identically on Cloudflare Workers (`https://<worker>.workers.dev`) or Docker / Node (`http://localhost:8787`). Set `READBELL_BASE_URL` to your instance URL (or self-deploy in 1 click from the repo).
+Click destinations and signed outbound webhook destinations require operator approval on hosted accounts. Telegram, ntfy, Discord and Slack push channels are self-hosted only.
 
-## 2. Self-Register Once (Zero OAuth, Zero Email/Password)
+## Self-hosted service
 
-If you do not already have a `READBELL_API_KEY`:
-- **MCP (`<BASE_URL>/mcp`):** call `readbell_register` with `{"label": "<agent-name>"}`.
-- **REST:** `POST <BASE_URL>/v1/register` with `{"label": "<agent-name>"}`.
-
-Store the returned `api_key` (`rb_live_...`) for future turns.
-
-## 3. Wrap Tracked Outgoing Emails
-
-Before calling your sending tool (Composio Gmail, Yahoo Mail, Proton Mail Bridge/SMTP, Outlook, or AgentMail):
-1. Call `readbell_wrap_email` (MCP) or `POST <BASE_URL>/v1/track` (REST, `Authorization: Bearer <api_key>`) with:
-   - `html` or `text` (plain text is converted to clean escaped HTML automatically; Readbell never stores email body text)
-   - `recipient_hint` (e.g. `"alice@example.com"` or `"Acme Corp"`)
-   - `subject`
-   - `provider_hint` (`"gmail"`, `"yahoo"`, `"proton"`, `"composio"`, `"smtp"`)
-   - `track_clicks` (default `true`; skips `mailto:`, `#`, and unsubscribe links)
-   - `unopened_timeout_hours` (default `72`; `0` disables)
-2. Send the returned `tracked_html` through your existing email tool.
-   - **Important for Composio / Gmail / SMTP senders:** ensure HTML mode is enabled (for example `is_html: true`), otherwise the tracking pixel renders as plain text.
-3. Save the returned `email_id` alongside the thread ID.
-
-## 4. Configure Push Alerts or Poll Clean Signals
-
-- **Push notifications:** Call `readbell_configure_alerts` (or `POST <BASE_URL>/v1/alerts`) to route human-filtered notifications to:
-  - `webhook` (signed with HMAC-SHA256 `X-Readbell-Signature` when `secret` is provided)
-  - `telegram` (`"<bot_token>:<chat_id>"`)
-  - `ntfy` (topic name like `"my-readbell-alerts"` or custom ntfy URL)
-  - `discord` or `slack` webhook URL
-- **Polling:** Call `readbell_list_events` (or `GET <BASE_URL>/v1/events?since=<ms>&human_only=true`) to read `email.opened`, `email.link_clicked`, `email.hot_interest`, `email.reopened_after_silence`, and `email.unopened_timeout`.
-
-## 5. Mark Replied When Inbound Mail Arrives
-
-When you observe a reply in the user's mailbox for a tracked thread, call `readbell_mark_replied` (or `POST <BASE_URL>/v1/emails/:id/replied`) so `email.unopened_timeout` is cancelled cleanly.
+Use the same MCP or REST workflow against your own instance. For Docker, Node, Cloudflare Workers + D1 and self-host-only options, see the [readBell repository](https://github.com/muhib-karim/readbell) and [project site](https://muhib-karim.github.io/readbell/).
