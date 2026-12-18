@@ -575,8 +575,22 @@ async function main() {
       // Click copy button in active panel and verify live feedback
       const activePanel = page.locator('[role="tabpanel"][aria-labelledby="tab-prompt"]');
       const copyBtn = activePanel.locator('button[command^="--copy"]');
+      const copyFullyVisible = await copyBtn.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const workbench = button.closest('.workbench')?.getBoundingClientRect();
+        const code = button.closest('.code-stage')?.getBoundingClientRect();
+        if (!workbench || !code || box.width <= 0 || box.height <= 0) return false;
+        const left = Math.max(0, workbench.left, code.left);
+        const right = Math.min(document.documentElement.clientWidth, workbench.right, code.right);
+        return box.left >= left && box.right <= right;
+      });
+      if (!copyFullyVisible) {
+        throw new Error('The workbench copy button is clipped at the current viewport width');
+      }
       if (persona.mobileInput) {
         await copyBtn.tap();
+      } else if (persona.keyboardOnly) {
+        await copyBtn.press('Space');
       } else {
         await copyBtn.click();
       }
