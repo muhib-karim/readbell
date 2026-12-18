@@ -25,6 +25,10 @@
     "composio"
   ],
   "scripts": {
+    "build:branded-site": "node src/core/build-branded-site.mjs",
+    "prebuild": "npm run build:branded-site",
+    "pretypecheck": "npm run build:branded-site",
+    "pretest": "npm run build:branded-site",
     "dev": "tsx watch src/node.ts",
     "start": "node dist/node.js",
     "build": "tsc",

@@ -4,6 +4,7 @@ COPY package*.json ./
 RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
+COPY docs ./docs
 RUN npm run build
 
 FROM node:24-alpine AS runner
