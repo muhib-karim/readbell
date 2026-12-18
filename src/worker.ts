@@ -4,6 +4,7 @@ import type {
   ScheduledController,
 } from '@cloudflare/workers-types';
 import { createApp, denyHostedEgress } from './app.js';
+import { brandedRoot, brandedSiteResponse } from './core/branded-site.js';
 import { processUnopenedTimeouts } from './core/triggers.js';
 import { D1Adapter } from './db/d1.js';
 import { D1BillingStore } from './db/billing.js';
@@ -37,6 +38,8 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
+    const page = brandedSiteResponse(request);
+    if (page) return page;
     const storage = new D1Adapter(env.DB, true, env.READBELL_STRIPE_MODE === 'test');
     const mode = env.READBELL_STRIPE_MODE;
     const billing = (mode === 'test' || mode === 'live') ? createStripeBilling({
@@ -49,7 +52,12 @@ export default {
       cronSecret: env.CRON_SECRET,
       hosted: { registrationToken: env.READBELL_REGISTRATION_TOKEN, publicPolicy: managedPolicy(env, storage), billing },
     });
-    return app.fetch(request, env, ctx);
+    const response = await app.fetch(request, env, ctx);
+    if (!brandedRoot(request)) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store');
+    headers.append('Vary', 'Accept');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 
   async scheduled(
