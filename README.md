@@ -43,7 +43,7 @@ Read https://readbell.muhibkarim.me/llms.txt and connect my readBell server at h
 
 - **Works with any mailbox:** Zero Gmail OAuth wall and zero inbox passwords. Wrap emails before sending through Composio, Gmail, Yahoo, Proton Bridge, Outlook, or custom SMTP.
 - **Real signal classification:** Separates `human_likely` opens (and repeat `GoogleImageProxy` loads) from `apple_mpp_prefetch`, `security_scanner` bots (Microsoft Safe Links, Proofpoint, Barracuda, Slackbot), and 20-second `self_open` views.
-- **Built-in push & webhooks (self-hosted + Pro):** Routes human-filtered events straight to **Telegram**, **`ntfy.sh`** (Android/iOS), **Discord**, **Slack**, or **HMAC-SHA256 signed webhooks**.
+- **Built-in push & webhooks:** Self-hosted readBell supports Telegram, ntfy, Discord, Slack, and webhooks. Hosted readBell supports operator-approved signed webhooks.
 - **Autonomous follow-up triggers:** Automatically emits `email.hot_interest` (3+ opens in 30m or a link click), `email.reopened_after_silence` (re-open after 24h+), and `email.unopened_timeout` (unopened & unreplied after 72h).
 - **Privacy-first by architecture:** Message bodies are processed strictly in memory and never stored in the database.
 - **Dual runtime, single TypeScript codebase:** Runs identically on **Cloudflare Workers + D1 ($0/mo free tier)** and **Node 24 + built-in SQLite** (`docker compose up -d`).
@@ -129,7 +129,7 @@ curl -s -X POST https://readbell.muhibkarim.me/v1/track \
     "track_clicks": false
   }'
 
-# 3. Configure push alerts on your self-hosted or Pro instance (ntfy, Telegram, Slack, Discord, Webhook)
+# 3. Configure push alerts on your self-hosted instance (ntfy example)
 curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
   -H "Authorization: Bearer rb_live_..." \
   -H "Content-Type: application/json" \
@@ -196,10 +196,11 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 | --- | --- | --- |
 | **Free Hosted** (`readbell.muhibkarim.me`) | **$0/mo** | Zero-setup open tracking, Apple MPP/bot filtering, MCP + REST |
 | **Self-Hosted** (`Cloudflare / Docker`) | **$0 forever** | Unlimited emails, click tracking, all push channels (Telegram, ntfy, Discord, Slack, Webhooks) |
-| **readBell Pro Hosted** | **US$5/month** | Up to 2,500 tracks, 10,000 events, and 100 approved webhook configurations per account per day. Webhook destinations and click tracking require approval. |
+| **readBell Pro Hosted** | **US$5/month** | Up to 2,500 email-tracking requests and 10,000 tracked events per account per day. Hosted alerts support up to two operator-approved webhook destinations per account. Click tracking also requires approval. |
 
-<!-- STRIPE_PRO_CHECKOUT_URL: replace only after successful Stripe verification -->
-Pro checkout is not yet available. [Privacy and terms](https://muhib-karim.github.io/readbell/privacy.html) · [Support](mailto:contact@muhibkarim.me)
+[Get readBell Pro](https://buy.stripe.com/3cI4gAcPQeXR9rkazjfAc00) · [Manage Billing](https://billing.stripe.com/p/login/3cI4gAcPQeXR9rkazjfAc00) · [Privacy and terms](https://muhib-karim.github.io/readbell/privacy.html) · [Support](mailto:contact@muhibkarim.me)
+
+The base price is in US dollars. Stripe may offer your local currency at checkout. After payment, keep the activation tab open and save your new readBell Pro API key privately.
 
 <p align="center">
   <a href="https://buymeacoffee.com/muhib.karim" target="_blank" rel="noopener noreferrer">
