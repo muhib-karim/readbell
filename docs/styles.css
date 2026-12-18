@@ -325,13 +325,6 @@ h1 {
   .tablist [role="tab"][aria-selected="true"]::after {
     inset: auto 8px 0;
   }
-  .panel-inner {
-    padding: 16px;
-  }
-  .code-stage .code-well {
-    padding-block: 14px;
-    padding-inline: 14px 50px;
-  }
 }
 
 .tablist [role="tab"]:hover {
@@ -352,10 +345,12 @@ h1 {
 
 .tab-panels {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .tab-panels > [role="tabpanel"] {
   grid-area: 1 / 1;
+  min-inline-size: 0;
 }
 
 .panel-inner {
@@ -406,6 +401,20 @@ h1 {
   color: var(--ink);
   cursor: pointer;
   transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+@media (max-width: 639px) {
+  .panel-inner {
+    padding: 16px;
+  }
+  .code-stage .code-well {
+    padding-block: 14px;
+    padding-inline: 14px 64px;
+  }
+  .copy-button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 
 .copy-button:hover {
