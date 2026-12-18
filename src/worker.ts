@@ -39,6 +39,14 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.origin === 'https://readbell.muhibkarim.me'
+      && url.pathname === '/mcp/.well-known/glama.json' && url.search === '') {
+      // Public Glama ownership proof, kept at this endpoint for re-verification.
+      return new Response("{\n  \"$schema\": \"https://glama.ai/mcp/schemas/connector.json\",\n  \"claim\": \"glama_claim_RbT__YVfRKQ1APgARI4ZaU0aRQrYxcIH\"\n}\n", {
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+      });
+    }
     const page = brandedSiteResponse(request);
     if (page) return page;
     const storage = new D1Adapter(env.DB, true, env.READBELL_STRIPE_MODE === 'test');
