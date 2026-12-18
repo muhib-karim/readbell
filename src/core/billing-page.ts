@@ -3,17 +3,36 @@ export const billingPageHeaders = {
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex, nofollow',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
 };
+
+export const billingCompleteStyles = `:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:40px 20px;background:#FFFFFF;color:#111827;border-top:3px solid #C62828;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+main{max-width:560px;margin:24px auto;padding:32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:14px;box-shadow:0 1px 2px rgba(17,24,39,.04),0 3px 10px rgba(17,24,39,.03)}
+h1{margin:0 0 12px;font-size:1.5rem;line-height:1.25;letter-spacing:-.02em}
+p{margin:0 0 14px;color:#4B5563}
+p:last-child{margin-bottom:0}
+#status{color:#111827;font-weight:500}
+output#key:not(:empty){display:block;padding:14px 16px;background:#F7F7F8;color:#111827;border:1px solid #E5E7EB;border-inline-start:3px solid #C62828;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:.875rem;word-break:break-all;user-select:all}
+button{min-height:44px;padding:0 18px;border-radius:10px;font:600 .875rem/1 inherit;cursor:pointer}
+#copy{border:1px solid #C62828;background:#C62828;color:#FFFFFF}
+#copy:hover{background:#A61E1E;border-color:#A61E1E}
+#retry{border:1px solid #D1D5DB;background:#F8F9FA;color:#111827}
+#retry:hover{background:#F3F4F6}
+a{color:#C62828;text-decoration:underline;text-underline-offset:3px}
+.links,.note{font-size:.875rem}
+:focus-visible{outline:2px solid #C62828;outline-offset:2px}
+`;
 
 export const billingCompletePage = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Activate readBell Pro</title><main><h1>Activate readBell Pro</h1>
+<title>Activate readBell Pro</title><link rel="stylesheet" href="/billing/complete.css"><main><h1>Activate readBell Pro</h1>
 <p id="status" role="status" aria-live="polite">Checking your Stripe checkout. Keep this tab open.</p>
 <p id="result" hidden>Copy your readBell Pro API key into a private credential store. Use it with the Authorization bearer header.</p>
 <p><output id="key"></output></p><p><button id="copy" type="button" hidden>Copy key</button> <button id="retry" type="button" hidden>Check again</button></p>
-<p><a href="/SKILL.md">Read the setup guide</a> · <a href="mailto:contact@muhibkarim.me">Contact support</a></p>
-<p>Do not share this activation URL or your key. If you need help, send your Stripe receipt number, never your key.</p></main>
+<p class="links"><a href="/SKILL.md">Read the setup guide</a> · <a href="mailto:contact@muhibkarim.me">Contact support</a></p>
+<p class="note">Do not share this activation URL or your key. If you need help, send your Stripe receipt number, never your key.</p></main>
 <script src="/billing/complete.js" defer></script></html>`;
 
 export const billingCompleteScript = String.raw`

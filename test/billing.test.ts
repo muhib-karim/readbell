@@ -49,6 +49,7 @@ async function signed(body: string, time = date) {
 describe('hosted Stripe subscription fulfillment', () => {
   let db:DatabaseSync; let now:number; let billingStore:D1BillingStore; let adapter:D1Adapter;
   let currentStatus:string; let failedInvoice:boolean; let itemPrice:string; let checkoutPaid:boolean; let paymentLink:string;
+  let sessionCurrency:string; let sessionSubtotal:number; let currencyConversion:Record<string,unknown>|undefined;
   const price = () => ({id:itemPrice,currency:'usd',unit_amount:500,recurring:{interval:'month',interval_count:1}});
   const items = () => ({has_more:false,data:[{quantity:1,price:price()}]});
   const current = () => ({id:subscription,customer,status:currentStatus,livemode:false,created:Math.floor(date/1000),items:items(),
@@ -56,7 +57,9 @@ describe('hosted Stripe subscription fulfillment', () => {
   const provider = vi.fn(async (input: RequestInfo | URL) => {
     const url=new URL(String(input)); expect(url.origin).toBe('https://api.stripe.com');
     if (url.pathname===`/v1/checkout/sessions/${paid}`) return Response.json({id:paid,payment_link:paymentLink,livemode:false,
-      mode:'subscription',currency:'usd',amount_subtotal:500,line_items:items(),status:'complete',payment_status:checkoutPaid?'paid':'unpaid',
+      mode:'subscription',currency:sessionCurrency,amount_subtotal:sessionSubtotal,
+      ...(currencyConversion?{currency_conversion:currencyConversion}:{}),
+      line_items:items(),status:'complete',payment_status:checkoutPaid?'paid':'unpaid',
       created:Math.floor(date/1000),subscription:current(),customer});
     if (url.pathname===`/v1/subscriptions/${subscription}`) return Response.json(current());
     return new Response(null,{status:404});
@@ -68,7 +71,8 @@ describe('hosted Stripe subscription fulfillment', () => {
     return new Request('https://readbell.example.test/v1/webhooks/stripe',{method:'POST',headers:{'Stripe-Signature':await signed(body,now)},body});
   }
   beforeEach(()=>{
-    now=date; currentStatus='active'; failedInvoice=false; itemPrice=fixture.priceId; paymentLink=fixture.paymentLinkId; checkoutPaid=true; provider.mockClear();
+    now=date; currentStatus='active'; failedInvoice=false; itemPrice=fixture.priceId; paymentLink=fixture.paymentLinkId; checkoutPaid=true;
+    sessionCurrency='usd'; sessionSubtotal=500; currencyConversion=undefined; provider.mockClear();
     db=new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys=ON');
     for (const path of ['0001_init.sql','0002_hosted_controls.sql','0003_pro_billing.sql']) db.exec(readFileSync(new URL(`../migrations/${path}`,import.meta.url),'utf8'));
     const d1=bindD1(db); billingStore=new D1BillingStore(d1); adapter=new D1Adapter(d1,true,true);
@@ -169,5 +173,68 @@ describe('hosted Stripe subscription fulfillment', () => {
     currentStatus='unpaid';now+=1000;
     await billing.webhook(await webhook('customer.subscription.updated','evt_unpaid',{id:subscription}));
     expect(await policy.reserve('track',id)).toBe(false);
+  });
+
+  it('activates Adaptive Pricing local-currency checkouts backed by USD 500 conversion and rejects unbacked currencies', async () => {
+    const billing = client();
+    sessionCurrency = 'aud';
+    sessionSubtotal = 785;
+    currencyConversion = undefined;
+    await expect(billing.claim(claim())).rejects.toMatchObject({ status: 409 });
+
+    currencyConversion = { source_currency: 'eur', amount_subtotal: 500 };
+    await expect(billing.claim(claim())).rejects.toMatchObject({ status: 409 });
+
+    currencyConversion = { source_currency: 'usd', amount_subtotal: 400 };
+    await expect(billing.claim(claim())).rejects.toMatchObject({ status: 409 });
+
+    currencyConversion = { source_currency: 'usd', amount_subtotal: 500 };
+    const activated = await billing.claim(claim());
+    expect(activated.plan).toBe('pro');
+    expect(await adapter.getHostedPlan(activated.account_id)).toBe('pro');
+  });
+
+  it('accepts signed Stripe webhooks above 100 KB up to 512 KB and serves styled /billing/complete assets', async () => {
+    const policy = createHostedPublicPolicy({
+      storage: adapter,
+      limiter: { limit: async () => ({ success: false }) },
+      burstLimiter: { limit: async () => ({ success: true }) },
+    });
+    const app = createApp({ storage: adapter, hosted: { publicPolicy: policy, billing: client() } });
+
+    const largeBody = JSON.stringify({
+      type: 'checkout.session.completed',
+      id: 'evt_large_payload',
+      livemode: false,
+      data: { object: { id: paid, padding: 'x'.repeat(120_000) } },
+    });
+    const largeRes = await app.request('/v1/webhooks/stripe', {
+      method: 'POST',
+      headers: { 'Stripe-Signature': await signed(largeBody, now), 'Content-Type': 'application/json' },
+      body: largeBody,
+    });
+    expect(largeRes.status).toBe(200);
+    expect(await billingStore.hasEvent('evt_large_payload')).toBe(true);
+
+    const tooLargeBody = 'x'.repeat(520_000);
+    const tooLargeRes = await app.request('/v1/webhooks/stripe', {
+      method: 'POST',
+      headers: { 'Stripe-Signature': await signed(tooLargeBody, now), 'Content-Type': 'application/json' },
+      body: tooLargeBody,
+    });
+    expect(tooLargeRes.status).toBe(413);
+
+    const pageRes = await app.request('/billing/complete');
+    expect(pageRes.status).toBe(200);
+    expect(pageRes.headers.get('Content-Security-Policy')).toContain("style-src 'self'");
+    expect(await pageRes.text()).toContain('/billing/complete.css');
+
+    const cssRes = await app.request('/billing/complete.css');
+    expect(cssRes.status).toBe(200);
+    expect(cssRes.headers.get('Content-Type')).toContain('text/css');
+    expect(cssRes.headers.get('Cache-Control')).toContain('no-store');
+    const cssText = await cssRes.text();
+    expect(cssText).toContain('#C62828');
+    expect(cssText).toContain('#FFFFFF');
   });
 });

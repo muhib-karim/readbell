@@ -11,7 +11,7 @@ export const HOSTED_PLAN_LIMITS = {
 } as const;
 export interface HostedPublicPolicy {
   planFor(accountId: string): Promise<Plan>;
-  edge(ip: string | undefined, family: 'api' | 'signup' | 'pixel'): Promise<boolean>;
+  edge(ip: string | undefined, family: 'api' | 'signup' | 'pixel' | 'webhook'): Promise<boolean>;
   reserve(family: 'signup' | 'track' | 'alert' | 'event', accountOrResource?: string): Promise<boolean>;
   admitAlert(accountId: string, input: unknown): unknown;
   allowClick(accountId: string, destination: URL): boolean;
@@ -38,6 +38,7 @@ function normalizedHttps(raw: unknown): string | null {
 export function createHostedPublicPolicy(options: {
   storage: Pick<D1Adapter, 'reserveHostedQuota'>;
   limiter?: EdgeRateLimiter;
+  burstLimiter?: EdgeRateLimiter;
   webhookBindings?: string;
   clickOrigins?: string;
   fetcher?: FetchLike;
@@ -60,9 +61,10 @@ export function createHostedPublicPolicy(options: {
   return {
     planFor,
     async edge(ip, family) {
-      if (!options.limiter) return false;
+      const limiter = family === 'signup' ? options.limiter : (options.burstLimiter ?? options.limiter);
+      if (!limiter) return false;
       try {
-        return (await options.limiter.limit({ key: `${family}:${ip || 'unavailable'}` })).success;
+        return (await limiter.limit({ key: `${family}:${ip || 'unavailable'}` })).success;
       } catch { return false; }
     },
     async reserve(family, key) {

@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
 import { HOSTED_PLAN_LIMITS, type HostedPublicPolicy } from './core/hosted.js';
 import type { StripeBilling } from './core/stripe-billing.js';
-import {billingCompletePage, billingCompleteScript, billingPageHeaders} from './core/billing-page.js';
+import {billingCompletePage, billingCompleteScript, billingCompleteStyles, billingPageHeaders} from './core/billing-page.js';
 import type { StorageAdapter } from './db/adapter.js';
 import type { AccountRecord, FetchLike } from './types.js';
 import { sha256Hex } from './core/crypto.js';
@@ -156,16 +156,21 @@ export function createApp(options: CreateAppOptions) {
     return addAlertTarget(storage, account, approved, allowLocalWebhooks);
   };
   if (publicPolicy) {
+    const limitBody = bodyLimit({ maxSize: 100_000, onError: (c) => c.json({error:'request_too_large'}, 413) });
     app.use('*', async (c, next) => {
       const path = c.req.path;
       if (path.startsWith('/p/') || path.startsWith('/c/')) return next();
-      if (path !== '/health' && !(await publicPolicy.edge(c.req.header('cf-connecting-ip'), 'api'))) {
+      const family = path === '/v1/webhooks/stripe' ? 'webhook' : 'api';
+      if (path !== '/health' && !(await publicPolicy.edge(c.req.header('cf-connecting-ip'), family))) {
         return c.json({error:'rate_limited'}, 429);
       }
       if (path.startsWith('/v1/') || path === '/mcp') c.header('Cache-Control', 'no-store');
       await next();
     });
-    app.use('*', bodyLimit({ maxSize: 100_000, onError: (c) => c.json({error:'request_too_large'}, 413) }));
+    app.use('*', async (c, next) => {
+      if (c.req.path === '/v1/webhooks/stripe') return next();
+      return limitBody(c, next);
+    });
   }
 
   app.use(
@@ -241,6 +246,9 @@ export function createApp(options: CreateAppOptions) {
     });
     app.get('/billing/complete', (c) => billing
       ? c.body(billingCompletePage, 200, {...billingPageHeaders, 'Content-Type':'text/html; charset=utf-8'})
+      : c.text('Billing is not available yet.', 503, billingPageHeaders));
+    app.get('/billing/complete.css', (c) => billing
+      ? c.body(billingCompleteStyles, 200, {...billingPageHeaders, 'Content-Type':'text/css; charset=utf-8'})
       : c.text('Billing is not available yet.', 503, billingPageHeaders));
     app.get('/billing/complete.js', (c) => billing
       ? c.body(billingCompleteScript, 200, {...billingPageHeaders, 'Content-Type':'application/javascript; charset=utf-8'})
