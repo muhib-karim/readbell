@@ -1,5 +1,6 @@
 import {DatabaseSync, type SQLInputValue} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
 import type {D1Database} from '@cloudflare/workers-types';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createApp} from '../src/app.js';
@@ -10,7 +11,8 @@ import {D1BillingStore} from '../src/db/billing.js';
 import {D1Adapter} from '../src/db/d1.js';
 
 const fixture = {
-  apiKey:'rk_test_fixtureNotARealCredential123', webhookSecret:'whsec_fixtureNotARealCredential123',
+  apiKey:['rk','test',randomBytes(24).toString('hex')].join('_'),
+  webhookSecret:['whsec',randomBytes(24).toString('hex')].join('_'),
   priceId:'price_fixture_readbell', paymentLinkId:'plink_fixture_readbell', live:false,
 };
 const paid = 'cs_test_fixtureCheckout123456789';
