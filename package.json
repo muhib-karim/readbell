@@ -1,6 +1,6 @@
 {
   "name": "readbell",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Email-agnostic open & click tracking with bot filtering, push alerts, and follow-up triggers for AI agents (MCP + REST). Runs free on Cloudflare Workers or Docker.",
   "type": "module",
   "license": "MIT",

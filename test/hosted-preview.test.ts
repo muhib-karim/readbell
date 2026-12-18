@@ -77,7 +77,7 @@ describe('Readbell hosted preview policies', () => {
 });
 
 it('passes redirect:error to all ordinary callback delivery channels', async () => {
-  const destinations: Record<AlertTargetRecord['channel'],string> = {
+  const destinations: Record<Exclude<AlertTargetRecord['channel'], 'email'>, string> = {
     webhook:'https://example.test/events', ntfy:'https://example.test/topic',
     discord:'https://example.test/events', slack:'https://example.test/events', telegram:'123:fixture:456',
   };
@@ -87,10 +87,12 @@ it('passes redirect:error to all ordinary callback delivery channels', async () 
     via:'test', reason:'ordinary fixture', recipient_hint:null, subject:null, provider_hint:null,
     human_open_count:1, total_open_count:1, click_count:0, target_url:null,
   };
-  for (const channel of Object.keys(destinations) as AlertTargetRecord['channel'][]) {
+  for (const channel of Object.keys(destinations) as Array<keyof typeof destinations>) {
     const target: AlertTargetRecord = {
       id:'fixture', account_id:'fixture', channel, destination:destinations[channel], secret:null,
       human_only:0, enabled:1, events_json:'["*"]', created_at:0,
+      verified:1, verification_token_hash:null, verification_expires_at:null,
+      cooldown_minutes:15, consecutive_failures:0, last_error:null, last_delivered_at:null,
     };
     const callback = vi.fn(async (_url: unknown, init?: RequestInit) => {
       expect(init?.redirect).toBe('error');

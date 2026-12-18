@@ -10,19 +10,35 @@ import type { ListEventsOptions, StorageAdapter } from './adapter.js';
 import { ServiceError } from '../core/service.js';
 
 export class D1Adapter implements StorageAdapter {
-  constructor(private readonly db: D1Database, private readonly managed = false, private readonly sandboxBilling = false) {}
+  constructor(
+    private readonly db: D1Database,
+    private readonly managed = false,
+    private readonly sandboxBilling = false
+  ) {}
 
-  private cutoff(days = 30) { return this.managed ? Date.now() - days * 86_400_000 : 0; }
+  private cutoff(days = 30) {
+    return this.managed ? Date.now() - days * 86_400_000 : 0;
+  }
 
   async reserveHostedQuota(scope: string, day: number, maximum: number): Promise<boolean> {
-    const result = await this.db.prepare(`INSERT INTO hosted_quota (scope, day, used) VALUES (?, ?, 1)
-      ON CONFLICT (scope, day) DO UPDATE SET used = used + 1 WHERE used < ?`).bind(scope, day, maximum).run();
+    const result = await this.db
+      .prepare(
+        `INSERT INTO hosted_quota (scope, day, used) VALUES (?, ?, 1)
+         ON CONFLICT (scope, day) DO UPDATE SET used = used + 1 WHERE used < ?`
+      )
+      .bind(scope, day, maximum)
+      .run();
     return (result.meta.changes ?? 0) === 1;
   }
 
   async getHostedPlan(accountId: string): Promise<'free' | 'pro'> {
     if (!this.managed) return 'free';
-    const row = await this.db.prepare('SELECT plan FROM stripe_subscriptions WHERE account_id = ? AND (livemode = 1 OR ? = 1)').bind(accountId, this.sandboxBilling ? 1 : 0).first<{plan: string}>();
+    const row = await this.db
+      .prepare(
+        'SELECT plan FROM stripe_subscriptions WHERE account_id = ? AND (livemode = 1 OR ? = 1)'
+      )
+      .bind(accountId, this.sandboxBilling ? 1 : 0)
+      .first<{ plan: string }>();
     return row?.plan === 'pro' ? 'pro' : 'free';
   }
 
@@ -32,18 +48,51 @@ export class D1Adapter implements StorageAdapter {
     const acctCutoff = now - 90 * 86_400_000;
     const batch = 100;
     const tables = [
-      this.db.prepare('DELETE FROM events WHERE id IN (SELECT id FROM events WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(mailCutoff, batch),
-      this.db.prepare('DELETE FROM events WHERE id IN (SELECT events.id FROM events JOIN emails ON emails.id = events.email_id WHERE emails.created_at < ? ORDER BY events.created_at LIMIT ?)').bind(mailCutoff, batch),
-      this.db.prepare('DELETE FROM links WHERE email_id IN (SELECT id FROM emails WHERE created_at < ? ORDER BY created_at LIMIT ?)').bind(mailCutoff, batch),
-      this.db.prepare('DELETE FROM emails WHERE id IN (SELECT emails.id FROM emails WHERE emails.created_at < ? AND NOT EXISTS (SELECT 1 FROM events WHERE events.email_id = emails.id) AND NOT EXISTS (SELECT 1 FROM links WHERE links.email_id = emails.id) ORDER BY emails.created_at LIMIT ?)').bind(mailCutoff, batch),
-      ...['alert_targets', 'accounts'].map(table => this.db.prepare(`DELETE FROM ${table} WHERE ${table === 'accounts' ? 'id' : 'account_id'} IN (
-        SELECT a.id FROM accounts a LEFT JOIN stripe_subscriptions s ON s.account_id = a.id
-        WHERE NOT (COALESCE(s.plan, 'free') = 'pro' AND (s.livemode = 1 OR ? = 1))
-          AND MAX(a.created_at, COALESCE(s.plan_updated_at, 0)) < ? ORDER BY a.created_at LIMIT ?)`)
-        .bind(this.sandboxBilling ? 1 : 0, acctCutoff, batch)),
-      this.db.prepare('DELETE FROM pro_checkout_claims WHERE session_hash IN (SELECT session_hash FROM pro_checkout_claims WHERE expires_at < ? LIMIT ?)').bind(now, batch),
-      this.db.prepare('DELETE FROM stripe_billing_events WHERE stripe_event_id IN (SELECT stripe_event_id FROM stripe_billing_events WHERE received_at < ? LIMIT ?)').bind(mailCutoff, batch),
-      this.db.prepare('DELETE FROM hosted_quota WHERE rowid IN (SELECT rowid FROM hosted_quota WHERE day < ? LIMIT ?)').bind(Math.floor(now / 86_400_000) - 1, 500),
+      this.db
+        .prepare(
+          'DELETE FROM events WHERE id IN (SELECT id FROM events WHERE created_at < ? ORDER BY created_at LIMIT ?)'
+        )
+        .bind(mailCutoff, batch),
+      this.db
+        .prepare(
+          'DELETE FROM events WHERE id IN (SELECT events.id FROM events JOIN emails ON emails.id = events.email_id WHERE emails.created_at < ? ORDER BY events.created_at LIMIT ?)'
+        )
+        .bind(mailCutoff, batch),
+      this.db
+        .prepare(
+          'DELETE FROM links WHERE email_id IN (SELECT id FROM emails WHERE created_at < ? ORDER BY created_at LIMIT ?)'
+        )
+        .bind(mailCutoff, batch),
+      this.db
+        .prepare(
+          'DELETE FROM emails WHERE id IN (SELECT emails.id FROM emails WHERE emails.created_at < ? AND NOT EXISTS (SELECT 1 FROM events WHERE events.email_id = emails.id) AND NOT EXISTS (SELECT 1 FROM links WHERE links.email_id = emails.id) ORDER BY emails.created_at LIMIT ?)'
+        )
+        .bind(mailCutoff, batch),
+      ...['alert_targets', 'accounts'].map((table) =>
+        this.db
+          .prepare(
+            `DELETE FROM ${table} WHERE ${table === 'accounts' ? 'id' : 'account_id'} IN (
+              SELECT a.id FROM accounts a LEFT JOIN stripe_subscriptions s ON s.account_id = a.id
+              WHERE NOT (COALESCE(s.plan, 'free') = 'pro' AND (s.livemode = 1 OR ? = 1))
+                AND MAX(a.created_at, COALESCE(s.plan_updated_at, 0)) < ? ORDER BY a.created_at LIMIT ?)`
+          )
+          .bind(this.sandboxBilling ? 1 : 0, acctCutoff, batch)
+      ),
+      this.db
+        .prepare(
+          'DELETE FROM pro_checkout_claims WHERE session_hash IN (SELECT session_hash FROM pro_checkout_claims WHERE expires_at < ? LIMIT ?)'
+        )
+        .bind(now, batch),
+      this.db
+        .prepare(
+          'DELETE FROM stripe_billing_events WHERE stripe_event_id IN (SELECT stripe_event_id FROM stripe_billing_events WHERE received_at < ? LIMIT ?)'
+        )
+        .bind(mailCutoff, batch),
+      this.db
+        .prepare(
+          'DELETE FROM hosted_quota WHERE rowid IN (SELECT rowid FROM hosted_quota WHERE day < ? LIMIT ?)'
+        )
+        .bind(Math.floor(now / 86_400_000) - 1, 500),
     ];
     await this.db.batch(tables);
   }
@@ -74,7 +123,11 @@ export class D1Adapter implements StorageAdapter {
                AND (s.livemode IS NULL OR s.livemode = 1 OR ? = 1) LIMIT 1`
           : `SELECT id, api_key_hash, key_prefix, label, created_at FROM accounts WHERE api_key_hash = ? AND created_at >= ? LIMIT 1`
       )
-      .bind(apiKeyHash, this.cutoff(90), ...(this.managed ? [this.sandboxBilling ? 1 : 0] : []))
+      .bind(
+        apiKeyHash,
+        this.cutoff(90),
+        ...(this.managed ? [this.sandboxBilling ? 1 : 0] : [])
+      )
       .first<AccountRecord>();
     return row ?? null;
   }
@@ -86,9 +139,10 @@ export class D1Adapter implements StorageAdapter {
           id, account_id, recipient_hint, subject, provider_hint,
           track_clicks, unopened_timeout_hours, created_at,
           first_human_open_at, last_human_open_at,
-          human_open_count, total_open_count, click_count,
-          hot_interest_notified, unopened_timeout_notified, replied_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          human_open_count, total_open_count, click_count, human_click_count,
+          hot_interest_notified, unopened_timeout_notified, replied_at,
+          muted, last_alerted_at, pixel_mode
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         email.id,
@@ -104,9 +158,13 @@ export class D1Adapter implements StorageAdapter {
         email.human_open_count,
         email.total_open_count,
         email.click_count,
+        email.human_click_count,
         email.hot_interest_notified,
         email.unopened_timeout_notified,
-        email.replied_at ?? null
+        email.replied_at ?? null,
+        email.muted,
+        email.last_alerted_at ?? null,
+        email.pixel_mode
       )
       .run();
   }
@@ -139,9 +197,12 @@ export class D1Adapter implements StorageAdapter {
       human_open_count?: number;
       total_open_count?: number;
       click_count?: number;
+      human_click_count?: number;
       hot_interest_notified?: number;
       unopened_timeout_notified?: number;
       replied_at?: number | null;
+      muted?: number;
+      last_alerted_at?: number | null;
     }
   ): Promise<void> {
     const sets: string[] = [];
@@ -167,6 +228,10 @@ export class D1Adapter implements StorageAdapter {
       sets.push('click_count = ?');
       values.push(patch.click_count);
     }
+    if ('human_click_count' in patch && patch.human_click_count !== undefined) {
+      sets.push('human_click_count = ?');
+      values.push(patch.human_click_count);
+    }
     if ('hot_interest_notified' in patch && patch.hot_interest_notified !== undefined) {
       sets.push('hot_interest_notified = ?');
       values.push(patch.hot_interest_notified);
@@ -181,6 +246,14 @@ export class D1Adapter implements StorageAdapter {
     if ('replied_at' in patch) {
       sets.push('replied_at = ?');
       values.push(patch.replied_at ?? null);
+    }
+    if ('muted' in patch && patch.muted !== undefined) {
+      sets.push('muted = ?');
+      values.push(patch.muted);
+    }
+    if ('last_alerted_at' in patch) {
+      sets.push('last_alerted_at = ?');
+      values.push(patch.last_alerted_at ?? null);
     }
 
     if (sets.length === 0) return;
@@ -199,6 +272,7 @@ export class D1Adapter implements StorageAdapter {
         `SELECT * FROM emails
          WHERE replied_at IS NULL
            AND human_open_count = 0
+           AND human_click_count = 0
            AND unopened_timeout_hours > 0
            AND unopened_timeout_notified = 0
            AND created_at >= ?
@@ -231,7 +305,9 @@ export class D1Adapter implements StorageAdapter {
 
   async getLinkById(id: string): Promise<LinkRecord | null> {
     const row = await this.db
-      .prepare(`SELECT links.* FROM links JOIN emails ON emails.id = links.email_id WHERE links.id = ? AND emails.created_at >= ? LIMIT 1`)
+      .prepare(
+        `SELECT links.* FROM links JOIN emails ON emails.id = links.email_id WHERE links.id = ? AND emails.created_at >= ? LIMIT 1`
+      )
       .bind(id, this.cutoff())
       .first<LinkRecord>();
     return row ?? null;
@@ -270,18 +346,27 @@ export class D1Adapter implements StorageAdapter {
         event.confidence,
         event.device,
         this.managed ? null : event.user_agent ?? null,
-        this.managed ? null : event.ip_hash ?? null,
+        event.ip_hash ?? null,
         event.link_id ?? null,
-        this.managed ? null : event.target_url ?? null,
-        this.managed ? null : event.metadata_json ?? null,
+        event.target_url ?? null,
+        event.metadata_json ?? null,
         event.created_at
       )
       .run();
   }
 
   async listEvents(options: ListEventsOptions): Promise<EventRecord[]> {
-    const clauses: string[] = ['account_id = ?', 'created_at >= ?', 'email_id IN (SELECT id FROM emails WHERE account_id = ? AND created_at >= ?)'];
-    const params: unknown[] = [options.accountId, this.cutoff(), options.accountId, this.cutoff()];
+    const clauses: string[] = [
+      'account_id = ?',
+      'created_at >= ?',
+      'email_id IN (SELECT id FROM emails WHERE account_id = ? AND created_at >= ?)',
+    ];
+    const params: unknown[] = [
+      options.accountId,
+      this.cutoff(),
+      options.accountId,
+      this.cutoff(),
+    ];
 
     if (options.since !== undefined) {
       clauses.push('created_at >= ?');
@@ -324,22 +409,154 @@ export class D1Adapter implements StorageAdapter {
     return Number(row?.cnt ?? 0);
   }
 
-  async createAlertTarget(target: AlertTargetRecord): Promise<void> {
-    const fields = [target.id, target.account_id, target.channel, target.destination,
-      this.managed ? null : target.secret ?? null, target.human_only,
-      target.events_json, target.enabled, target.created_at];
+  async countRecentDistinctClickedLinksByIp(
+    emailId: string,
+    ipHash: string,
+    sinceMs: number
+  ): Promise<number> {
+    const row = await this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT link_id) AS cnt FROM events
+         WHERE email_id = ?
+           AND event_type = 'email.link_clicked'
+           AND ip_hash = ?
+           AND link_id IS NOT NULL
+           AND created_at >= ?`
+      )
+      .bind(emailId, ipHash, sinceMs)
+      .first<{ cnt: number | string }>();
+    return Number(row?.cnt ?? 0);
+  }
+
+  async createAlertTarget(target: AlertTargetRecord, maxTargets = 25): Promise<void> {
+    const fields = [
+      target.id,
+      target.account_id,
+      target.channel,
+      target.destination,
+      target.secret ?? null,
+      target.human_only,
+      target.events_json,
+      target.enabled,
+      target.created_at,
+      target.verified,
+      target.verification_token_hash ?? null,
+      target.verification_expires_at ?? null,
+      target.cooldown_minutes,
+      target.consecutive_failures,
+      target.last_error ?? null,
+      target.last_delivered_at ?? null,
+    ];
     const head = `INSERT INTO alert_targets (
-      id, account_id, channel, destination, secret, human_only, events_json, enabled, created_at
+      id, account_id, channel, destination, secret, human_only, events_json, enabled, created_at,
+      verified, verification_token_hash, verification_expires_at, cooldown_minutes, consecutive_failures, last_error, last_delivered_at
     )`;
     if (!this.managed) {
-      await this.db.prepare(`${head} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...fields).run();
+      await this.db
+        .prepare(`${head} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(...fields)
+        .run();
       return;
     }
-    const result = await this.db.prepare(`${head} SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-      WHERE (SELECT COUNT(*) FROM alert_targets WHERE account_id = ?) < 2
-        AND NOT EXISTS (SELECT 1 FROM alert_targets WHERE account_id = ? AND destination = ?)`)
-      .bind(...fields, target.account_id, target.account_id, target.destination).run();
-    if (result.meta.changes !== 1) throw new ServiceError(409, 'alert_limit', 'At most two distinct approved webhook targets per account');
+    const result = await this.db
+      .prepare(
+        `${head} SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM alert_targets WHERE account_id = ?) < ?
+           AND NOT EXISTS (SELECT 1 FROM alert_targets WHERE account_id = ? AND channel = ? AND destination = ?)`
+      )
+      .bind(
+        ...fields,
+        target.account_id,
+        maxTargets,
+        target.account_id,
+        target.channel,
+        target.destination
+      )
+      .run();
+    if (result.meta.changes !== 1) {
+      throw new ServiceError(
+        409,
+        'alert_limit',
+        `At most ${maxTargets} distinct alert targets per account, or destination already configured`
+      );
+    }
+  }
+
+  async getAlertTargetById(
+    id: string,
+    accountId: string
+  ): Promise<AlertTargetRecord | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT * FROM alert_targets WHERE id = ? AND account_id = ? LIMIT 1`
+      )
+      .bind(id, accountId)
+      .first<AlertTargetRecord>();
+    return row ?? null;
+  }
+
+  async verifyAlertTargetByTokenHash(
+    tokenHash: string,
+    nowMs: number
+  ): Promise<AlertTargetRecord | null> {
+    const existing = await this.db
+      .prepare(
+        `SELECT * FROM alert_targets
+         WHERE verification_token_hash = ? AND (verification_expires_at IS NULL OR verification_expires_at >= ?)
+         LIMIT 1`
+      )
+      .bind(tokenHash, nowMs)
+      .first<AlertTargetRecord>();
+    if (!existing) return null;
+    const res = await this.db
+      .prepare(
+        `UPDATE alert_targets
+         SET verified = 1, verification_token_hash = NULL, verification_expires_at = NULL
+         WHERE id = ? AND verification_token_hash = ?`
+      )
+      .bind(existing.id, tokenHash)
+      .run();
+    if (Number(res.meta?.changes ?? 0) !== 1) return null;
+    return {
+      ...existing,
+      verified: 1,
+      verification_token_hash: null,
+      verification_expires_at: null,
+    };
+  }
+
+  async updateAlertTargetHealth(
+    id: string,
+    patch: {
+      consecutive_failures: number;
+      enabled?: number;
+      last_error: string | null;
+      last_delivered_at?: number | null;
+    }
+  ): Promise<void> {
+    const sets = ['consecutive_failures = ?', 'last_error = ?'];
+    const values: unknown[] = [patch.consecutive_failures, patch.last_error];
+    if (patch.enabled !== undefined) {
+      sets.push('enabled = ?');
+      values.push(patch.enabled);
+    }
+    if ('last_delivered_at' in patch) {
+      sets.push('last_delivered_at = ?');
+      values.push(patch.last_delivered_at ?? null);
+    }
+    values.push(id);
+    await this.db
+      .prepare(`UPDATE alert_targets SET ${sets.join(', ')} WHERE id = ?`)
+      .bind(...values)
+      .run();
+  }
+
+  async disableAlertTargetById(id: string): Promise<boolean> {
+    const res = await this.db
+      .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ?`)
+      .bind(id)
+      .run();
+    return Number(res.meta?.changes ?? 0) > 0;
   }
 
   async listAlertTargets(accountId: string): Promise<AlertTargetRecord[]> {

@@ -1,21 +1,37 @@
 import type { AlertPayload, AlertTargetRecord, FetchLike } from '../types.js';
-import { hmacSha256Hex } from './crypto.js';
+import { hmacSha256Hex, signActionToken } from './crypto.js';
+import { renderAlertEmail, type EmailTransport } from './email-transport.js';
 
-function formatSummaryText(payload: AlertPayload): string {
+export interface DispatchAlertContext {
+  fetcher?: FetchLike;
+  emailTransport?: EmailTransport;
+  actionSecret?: string;
+  baseUrl?: string;
+  nowMs?: number;
+}
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  return undefined;
+}
+
+export function formatSummaryText(payload: AlertPayload): string {
   const subject = payload.subject ? `"${payload.subject}"` : `email ${payload.email_id}`;
   const recipient = payload.recipient_hint ? ` (${payload.recipient_hint})` : '';
 
   switch (payload.event) {
     case 'email.opened':
-      return `Readbell: ${subject}${recipient} opened [${payload.confidence} confidence, ${payload.device}, open #${payload.human_open_count}]`;
+      return `readBell: ${subject}${recipient} opened [${payload.confidence} confidence, ${payload.device}, open #${payload.human_open_count}]`;
     case 'email.link_clicked':
-      return `Readbell: Link clicked in ${subject}${recipient} -> ${payload.target_url ?? ''}`;
+      return `readBell: Link clicked in ${subject}${recipient} -> ${payload.target_url ?? ''}`;
     case 'email.hot_interest':
-      return `Readbell Hot Interest: ${subject}${recipient} triggered high intent (${payload.human_open_count} opens, ${payload.click_count} clicks)`;
+      return `readBell Hot Interest: ${subject}${recipient} triggered high intent (${payload.human_open_count} opens, ${payload.click_count} clicks)`;
     case 'email.reopened_after_silence':
-      return `Readbell Re-opened: ${subject}${recipient} was re-opened after 24h+ of silence`;
+      return `readBell Re-opened: ${subject}${recipient} was re-opened after 24h+ of silence`;
     case 'email.unopened_timeout':
-      return `Readbell Follow-up Due: ${subject}${recipient} is still unopened and unanswered`;
+      return `readBell Follow-up Due: ${subject}${recipient} has no open or reply recorded yet`;
   }
 }
 
@@ -52,12 +68,12 @@ function parseTelegramDestination(destination: string): {
   };
 }
 
-export async function dispatchAlert(
+export function shouldDispatchToTarget(
   target: AlertTargetRecord,
-  payload: AlertPayload,
-  fetcher: FetchLike = fetch
-): Promise<{ ok: boolean; status?: number; error?: string }> {
-  if (!target.enabled) return { ok: false, error: 'target disabled' };
+  payload: AlertPayload
+): { ok: true } | { ok: false; reason: string } {
+  if (!target.enabled) return { ok: false, reason: 'target disabled' };
+  if (!target.verified) return { ok: false, reason: 'target unverified' };
 
   const subscribed = parseSubscribedEvents(target.events_json);
   if (
@@ -65,17 +81,74 @@ export async function dispatchAlert(
     !subscribed.includes('*') &&
     !subscribed.includes(payload.event)
   ) {
-    return { ok: false, error: 'event not subscribed' };
+    return { ok: false, reason: 'event not subscribed' };
   }
 
   if (target.human_only && payload.classification !== 'human_likely') {
-    return { ok: false, error: 'filtered non-human classification' };
+    return { ok: false, reason: 'filtered non-human classification' };
+  }
+
+  return { ok: true };
+}
+
+export async function dispatchAlert(
+  target: AlertTargetRecord,
+  payload: AlertPayload,
+  fetcherOrContext: FetchLike | DispatchAlertContext = fetch
+): Promise<{ ok: boolean; status?: number; error?: string; skipped?: boolean }> {
+  const ctx: DispatchAlertContext =
+    typeof fetcherOrContext === 'function'
+      ? { fetcher: fetcherOrContext }
+      : fetcherOrContext;
+  const fetcher = ctx.fetcher ?? fetch;
+
+  const check = shouldDispatchToTarget(target, payload);
+  if (!check.ok) {
+    return { ok: false, error: check.reason, skipped: true };
   }
 
   try {
+    if (target.channel === 'email') {
+      if (!ctx.emailTransport) {
+        return { ok: false, error: 'email transport not configured' };
+      }
+      const now = ctx.nowMs ?? Date.now();
+      const cleanBase = ctx.baseUrl?.replace(/\/+$/, '');
+      let muteUrl = payload.mute_url;
+      let unsubscribeUrl = payload.unsubscribe_url;
+      if (cleanBase && ctx.actionSecret) {
+        if (!muteUrl) {
+          const muteToken = await signActionToken(ctx.actionSecret, {
+            act: 'mute',
+            email_id: payload.email_id,
+            account_id: payload.account_id,
+            exp: now + 30 * 86_400_000,
+          });
+          muteUrl = `${cleanBase}/v1/emails/mute?token=${encodeURIComponent(muteToken)}`;
+        }
+        if (!unsubscribeUrl) {
+          const unsubToken = await signActionToken(ctx.actionSecret, {
+            act: 'unsub',
+            target_id: target.id,
+            account_id: payload.account_id,
+            exp: now + 90 * 86_400_000,
+          });
+          unsubscribeUrl = `${cleanBase}/v1/alerts/unsubscribe?token=${encodeURIComponent(unsubToken)}`;
+        }
+      }
+      const rendered = renderAlertEmail({
+        to: target.destination,
+        payload,
+        consoleUrl: cleanBase ? `${cleanBase}/app` : undefined,
+        muteUrl,
+        unsubscribeUrl,
+      });
+      return await ctx.emailTransport.send(rendered);
+    }
+
     if (target.channel === 'webhook') {
       const body = JSON.stringify(payload);
-      const timestamp = String(Math.floor(Date.now() / 1000));
+      const timestamp = String(Math.floor((ctx.nowMs ?? Date.now()) / 1000));
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'X-Readbell-Event': payload.event,
@@ -88,6 +161,7 @@ export async function dispatchAlert(
       const res = await fetcher(target.destination, {
         method: 'POST',
         redirect: 'error',
+        signal: timeoutSignal(5000),
         headers,
         body,
       });
@@ -103,6 +177,7 @@ export async function dispatchAlert(
         {
           method: 'POST',
           redirect: 'error',
+          signal: timeoutSignal(5000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: chatId,
@@ -121,6 +196,7 @@ export async function dispatchAlert(
       const res = await fetcher(url, {
         method: 'POST',
         redirect: 'error',
+        signal: timeoutSignal(5000),
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           Title: `Readbell: ${payload.event}`,
@@ -139,8 +215,31 @@ export async function dispatchAlert(
       const res = await fetcher(target.destination, {
         method: 'POST',
         redirect: 'error',
+        signal: timeoutSignal(5000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: summary }),
+        body: JSON.stringify({
+          content: summary,
+          allowed_mentions: { parse: [] },
+          embeds: [
+            {
+              title: `readBell · ${payload.event}`,
+              description: summary,
+              color: 0xc62828,
+              fields: [
+                {
+                  name: 'Signal',
+                  value: `${payload.classification} (${payload.confidence}, ${payload.device})`,
+                  inline: true,
+                },
+                {
+                  name: 'Counts',
+                  value: `${payload.human_open_count} opens · ${payload.click_count} clicks`,
+                  inline: true,
+                },
+              ],
+            },
+          ],
+        }),
       });
       return { ok: res.ok, status: res.status };
     }
@@ -149,8 +248,26 @@ export async function dispatchAlert(
       const res = await fetcher(target.destination, {
         method: 'POST',
         redirect: 'error',
+        signal: timeoutSignal(5000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: summary }),
+        body: JSON.stringify({
+          text: summary,
+          blocks: [
+            {
+              type: 'section',
+              text: { type: 'mrkdwn', text: `*${summary}*` },
+            },
+            {
+              type: 'context',
+              elements: [
+                {
+                  type: 'mrkdwn',
+                  text: `Signal: \`${payload.classification}\` (${payload.confidence}) · ${payload.human_open_count} opens · ${payload.click_count} clicks`,
+                },
+              ],
+            },
+          ],
+        }),
       });
       return { ok: res.ok, status: res.status };
     }
@@ -167,10 +284,10 @@ export async function dispatchAlert(
 export async function dispatchAlertsForEvent(
   targets: AlertTargetRecord[],
   payload: AlertPayload,
-  fetcher: FetchLike = fetch
+  fetcherOrContext: FetchLike | DispatchAlertContext = fetch
 ): Promise<void> {
   if (targets.length === 0) return;
   await Promise.allSettled(
-    targets.map((target) => dispatchAlert(target, payload, fetcher))
+    targets.map((target) => dispatchAlert(target, payload, fetcherOrContext))
   );
 }

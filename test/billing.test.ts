@@ -6,7 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createApp} from '../src/app.js';
 import {createStripeBilling, verifyStripeSignature} from '../src/core/stripe-billing.js';
 import {hmacSha256Hex, sha256Hex} from '../src/core/crypto.js';
-import {createHostedPublicPolicy} from '../src/core/hosted.js';
+import {createHostedPublicPolicy, HOSTED_PLAN_LIMITS} from '../src/core/hosted.js';
 import {D1BillingStore} from '../src/db/billing.js';
 import {D1Adapter} from '../src/db/d1.js';
 
@@ -50,10 +50,11 @@ describe('hosted Stripe subscription fulfillment', () => {
   let db:DatabaseSync; let now:number; let billingStore:D1BillingStore; let adapter:D1Adapter;
   let currentStatus:string; let failedInvoice:boolean; let itemPrice:string; let checkoutPaid:boolean; let paymentLink:string;
   let sessionCurrency:string; let sessionSubtotal:number; let currencyConversion:Record<string,unknown>|undefined;
+  let chargeRefunded:boolean; let chargeAmountRefunded:number; let latestInvoiceId:string;
   const price = () => ({id:itemPrice,currency:'usd',unit_amount:500,recurring:{interval:'month',interval_count:1}});
   const items = () => ({has_more:false,data:[{quantity:1,price:price()}]});
   const current = () => ({id:subscription,customer,status:currentStatus,livemode:false,created:Math.floor(date/1000),items:items(),
-    latest_invoice:{status:failedInvoice?'open':'paid',paid:!failedInvoice,attempt_count:1}});
+    latest_invoice:{id:latestInvoiceId,status:failedInvoice?'open':'paid',paid:!failedInvoice,attempt_count:1}});
   const provider = vi.fn(async (input: RequestInfo | URL) => {
     const url=new URL(String(input)); expect(url.origin).toBe('https://api.stripe.com');
     if (url.pathname===`/v1/checkout/sessions/${paid}`) return Response.json({id:paid,payment_link:paymentLink,livemode:false,
@@ -62,6 +63,8 @@ describe('hosted Stripe subscription fulfillment', () => {
       line_items:items(),status:'complete',payment_status:checkoutPaid?'paid':'unpaid',
       created:Math.floor(date/1000),subscription:current(),customer});
     if (url.pathname===`/v1/subscriptions/${subscription}`) return Response.json(current());
+    if (url.pathname===`/v1/charges/ch_fixture`) return Response.json({id:'ch_fixture',refunded:chargeRefunded,amount:500,amount_refunded:chargeAmountRefunded,invoice:'in_fixture'});
+    if (url.pathname===`/v1/invoices/in_fixture`) return Response.json({id:'in_fixture',subscription});
     return new Response(null,{status:404});
   });
   const client = () => createStripeBilling(fixture,billingStore,{fetcher:provider,now:()=>now})!;
@@ -72,9 +75,10 @@ describe('hosted Stripe subscription fulfillment', () => {
   }
   beforeEach(()=>{
     now=date; currentStatus='active'; failedInvoice=false; itemPrice=fixture.priceId; paymentLink=fixture.paymentLinkId; checkoutPaid=true;
-    sessionCurrency='usd'; sessionSubtotal=500; currencyConversion=undefined; provider.mockClear();
+    sessionCurrency='usd'; sessionSubtotal=500; currencyConversion=undefined;
+    chargeRefunded=false; chargeAmountRefunded=0; latestInvoiceId='in_fixture'; provider.mockClear();
     db=new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys=ON');
-    for (const path of ['0001_init.sql','0002_hosted_controls.sql','0003_pro_billing.sql']) db.exec(readFileSync(new URL(`../migrations/${path}`,import.meta.url),'utf8'));
+    for (const path of ['0001_init.sql','0002_hosted_controls.sql','0003_pro_billing.sql','0004_notifications_and_tracking.sql']) db.exec(readFileSync(new URL(`../migrations/${path}`,import.meta.url),'utf8'));
     const d1=bindD1(db); billingStore=new D1BillingStore(d1); adapter=new D1Adapter(d1,true,true);
   });
   afterEach(()=>db.close());
@@ -163,12 +167,11 @@ describe('hosted Stripe subscription fulfillment', () => {
   it('applies the current stored plan to quotas without resetting the account counter', async()=>{
     const billing=client(); const {account_id:id}=await billing.claim(claim());
     const policy=createHostedPublicPolicy({storage:adapter,planFor:x=>adapter.getHostedPlan(x)});
-    for(let i=0;i<25;i++) { expect(await policy.reserve('track',id)).toBe(true); }
-    expect(await policy.reserve('track','free-fixture')).toBe(true);
-    for(let i=0;i<23;i++) { expect(await policy.reserve('track','free-fixture')).toBe(true); }
+    for(let i=0;i<HOSTED_PLAN_LIMITS.free.track + 1;i++) { expect(await policy.reserve('track',id)).toBe(true); }
+    for(let i=0;i<HOSTED_PLAN_LIMITS.free.track;i++) { expect(await policy.reserve('track','free-fixture')).toBe(true); }
     expect(await policy.reserve('track','free-fixture')).toBe(false);
-    for(let i=0;i<13;i++) { expect(await policy.reserve('event',id)).toBe(true); }
-    for(let i=0;i<12;i++) { expect(await policy.reserve('event','free-fixture')).toBe(true); }
+    for(let i=0;i<HOSTED_PLAN_LIMITS.free.event + 1;i++) { expect(await policy.reserve('event',id)).toBe(true); }
+    for(let i=0;i<HOSTED_PLAN_LIMITS.free.event;i++) { expect(await policy.reserve('event','free-fixture')).toBe(true); }
     expect(await policy.reserve('event','free-fixture')).toBe(false);
     currentStatus='unpaid';now+=1000;
     await billing.webhook(await webhook('customer.subscription.updated','evt_unpaid',{id:subscription}));
@@ -227,7 +230,11 @@ describe('hosted Stripe subscription fulfillment', () => {
     const pageRes = await app.request('/billing/complete');
     expect(pageRes.status).toBe(200);
     expect(pageRes.headers.get('Content-Security-Policy')).toContain("style-src 'self'");
-    expect(await pageRes.text()).toContain('/billing/complete.css');
+    expect(pageRes.headers.get('Cache-Control')).toContain('no-transform');
+    expect(pageRes.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+    const pageHtml = await pageRes.text();
+    expect(pageHtml).toContain('/billing/complete.css');
+    expect(pageHtml).toContain('/app');
 
     const cssRes = await app.request('/billing/complete.css');
     expect(cssRes.status).toBe(200);
@@ -236,5 +243,25 @@ describe('hosted Stripe subscription fulfillment', () => {
     const cssText = await cssRes.text();
     expect(cssText).toContain('#C62828');
     expect(cssText).toContain('#FFFFFF');
+  });
+
+  it('keeps Pro on partial refund and downgrades on full refund of latest invoice', async () => {
+    const billing = client();
+    const { account_id: id } = await billing.claim(claim());
+    expect(await adapter.getHostedPlan(id)).toBe('pro');
+
+    // Partial refund does not cancel Pro access
+    chargeRefunded = false;
+    chargeAmountRefunded = 200;
+    now += 1000;
+    await billing.webhook(await webhook('charge.refunded', 'evt_partial_refund', { id: 'ch_fixture' }));
+    expect(await adapter.getHostedPlan(id)).toBe('pro');
+
+    // Full refund via refund.created revokes Pro access
+    chargeRefunded = true;
+    chargeAmountRefunded = 500;
+    now += 1000;
+    await billing.webhook(await webhook('refund.created', 'evt_full_refund', { id: 're_fixture', charge: 'ch_fixture' }));
+    expect(await adapter.getHostedPlan(id)).toBe('free');
   });
 });

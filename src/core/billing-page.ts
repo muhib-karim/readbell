@@ -1,8 +1,9 @@
 export const billingPageHeaders = {
-  'Cache-Control': 'no-store, max-age=0',
+  'Cache-Control': 'private, no-store, max-age=0, no-transform',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex, nofollow',
+  'Cross-Origin-Opener-Policy': 'same-origin',
   'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
 };
 
@@ -31,7 +32,7 @@ export const billingCompletePage = `<!doctype html>
 <p id="status" role="status" aria-live="polite">Checking your Stripe checkout. Keep this tab open.</p>
 <p id="result" hidden>Copy your readBell Pro API key into a private credential store. Use it with the Authorization bearer header.</p>
 <p><output id="key"></output></p><p><button id="copy" type="button" hidden>Copy key</button> <button id="retry" type="button" hidden>Check again</button></p>
-<p class="links"><a href="/SKILL.md">Read the setup guide</a> · <a href="mailto:contact@muhibkarim.me">Contact support</a></p>
+<p class="links"><a href="/app">Open readBell Console</a> · <a href="/SKILL.md">Setup guide</a> · <a href="mailto:contact@muhibkarim.me">Support</a></p>
 <p class="note">Do not share this activation URL or your key. If you need help, send your Stripe receipt number, never your key.</p></main>
 <script src="/billing/complete.js" defer></script></html>`;
 

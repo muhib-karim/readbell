@@ -204,8 +204,118 @@ jobs:
             e2e/artifacts/runtime-${{ matrix.runtime }}*
           if-no-files-found: warn
 
+  deliverability-and-email-alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mailpit:
+        image: axllent/mailpit:v1.22
+        ports:
+          - 1025:1025
+          - 8025:8025
+        env:
+          MP_SMTP_AUTH_ACCEPT_ANY: 1
+          MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies and build readBell
+        run: |
+          npm ci
+          npm run build
+          cd e2e
+          npm install --no-audit --no-fund
+
+      - name: Run Mailpit SMTP deliverability, double opt-in & alert-routing QA
+        env:
+          QA_MODE: deliverability
+          READBELL_URL: http://127.0.0.1:18787
+          MAILPIT_URL: http://127.0.0.1:8025
+          SMTP_HOST: 127.0.0.1
+          SMTP_PORT: "1025"
+        run: |
+          mkdir -p /tmp/rb-mail-qa e2e/artifacts
+          PORT=18787 DATA_DIR=/tmp/rb-mail-qa PUBLIC_BASE_URL=http://127.0.0.1:18787 SMTP_HOST=127.0.0.1 SMTP_PORT=1025 SMTP_FROM="readBell Alerts <alerts@readbell.test>" ALLOW_LOCAL_WEBHOOKS=true node dist/node.js > /tmp/rb-mail-qa.log 2>&1 &
+          SRV_PID=$!
+          trap 'kill $SRV_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18787/health >/dev/null && curl -sf http://127.0.0.1:8025/api/v1/info >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          cd e2e
+          npm run test:qa
+
+      - name: Upload deliverability QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-deliverability
+          path: e2e/artifacts/qa-deliverability.json
+          if-no-files-found: warn
+
+  multi-sdk-and-console-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24 & Go
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Install dependencies and Playwright Chromium
+        run: |
+          npm ci
+          npm run build
+          cd e2e
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Run Multi-SDK HTTP, MCP Inspector CLI & /app Console Browser QA
+        env:
+          QA_MODE: sdk-console
+          READBELL_URL: http://127.0.0.1:18787
+        run: |
+          mkdir -p /tmp/rb-sdk-qa e2e/artifacts
+          PORT=18787 DATA_DIR=/tmp/rb-sdk-qa PUBLIC_BASE_URL=http://127.0.0.1:18787 ALLOW_LOCAL_WEBHOOKS=true node dist/node.js > /tmp/rb-sdk-qa.log 2>&1 &
+          SRV_PID=$!
+          trap 'kill $SRV_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18787/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          cd e2e
+          npm run test:qa
+
+      - name: Upload SDK & Console QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-sdk-console
+          path: e2e/artifacts/qa-sdk-console.json
+          if-no-files-found: warn
+
   triage-and-gate:
-    needs: [prepare, web-personas, runtime-agent-parity]
+    needs: [prepare, web-personas, runtime-agent-parity, deliverability-and-email-alerts, multi-sdk-and-console-qa]
     if: always()
     runs-on: ubuntu-latest
     steps:

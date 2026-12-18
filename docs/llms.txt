@@ -1,21 +1,23 @@
 # readBell
 
-> Email engagement signals and follow-up triggers for AI agents over MCP and REST. readBell works with the email provider you already use and does not send email for you. Open signals are estimates, not proof someone read a message.
+> Email engagement signals, click tracking, bot/Apple MPP noise filtering, email & push notifications, and live console for AI agents over MCP and REST. readBell works with any mail provider and never sends email on your behalf.
 
 ## Hosted setup
 
-- [Hosted quickstart](https://readbell.muhibkarim.me/llms.txt): register once, wrap an authorized outgoing email, and check signals.
-- [Hosted agent skill](https://readbell.muhibkarim.me/SKILL.md): setup instructions and REST examples.
-- [Remote MCP endpoint](https://readbell.muhibkarim.me/mcp): Streamable HTTP.
-- [REST base URL](https://readbell.muhibkarim.me): use `Authorization: Bearer <api_key>` on authenticated REST and MCP requests. Keep the key private.
+- [Live Browser Console](https://readbell.muhibkarim.me/app): connect your API key, wrap emails, enable Browser Push, and configure email/ntfy/Slack/Discord/Telegram/webhook alerts.
+- [Hosted quickstart](https://readbell.muhibkarim.me/llms.txt): register once, wrap an authorized outgoing email, configure alerts, and check signals.
+- [Hosted agent skill](https://readbell.muhibkarim.me/SKILL.md): complete tool schemas, pixel modes, and REST/MCP examples.
+- [Remote MCP endpoint](https://readbell.muhibkarim.me/mcp): Streamable HTTP (7 tools).
+- [REST base URL](https://readbell.muhibkarim.me): use `Authorization: Bearer <api_key>` on authenticated REST and MCP requests and set a descriptive `User-Agent` header (avoid bare `Python-urllib`).
 
-1. If you do not already have an account key, register once with `readbell_register` or `POST /v1/register`. Save the returned key privately.
-2. For an email you are authorized to send and track, call `readbell_wrap_email` or `POST /v1/track` with `text` or `html` and `track_clicks: false`. Save the `email_id` and send `tracked_html` as HTML through your existing provider (for clients that use this setting, set `is_html: true`).
-3. Check message status with `readbell_get_email_status` or `GET /v1/emails/<email_id>`. When a reply arrives, call `readbell_mark_replied` or `POST /v1/emails/<email_id>/replied`.
+1. Register once with `readbell_register` or `POST /v1/register`. Save the returned key privately.
+2. Wrap authorized mail with `readbell_wrap_email` or `POST /v1/track`. Default `pixel_mode: "clean"` embeds an anti-heuristic 2x2 transparent PNG (`/a/<id>.png`), `"signature_badge"` embeds a visible 16x16 Spark-resilient footer icon (`/a/b_<id>.png`), and `"classic"` embeds a 1x1 GIF (`/p/<id>.gif`). Safe public HTTPS links are tracked when `track_clicks: true`. Send `tracked_html` as HTML (`is_html: true`) through your existing provider.
+3. Configure alerts via `readbell_configure_alerts`, `POST /v1/alerts`, or [the Console](https://readbell.muhibkarim.me/app) (`email` with double opt-in, `ntfy`, `slack`, `discord`, `telegram`, or live-verified `webhook`).
+4. Check `engagement_state` via `readbell_get_email_status` or `GET /v1/emails/<email_id>`. Mark replies with `readbell_mark_replied` and mute threads with `readbell_mute_email`.
 
-For hosted accounts, start with click tracking off. Click destinations and signed outbound webhook destinations require operator approval. Other push channels are self-hosted only.
+Open signals depend on remote image loading and are probabilistic estimates — `no_signal_yet` never guarantees unread, and `human_likely` is not proof of reading. Hosted tracking records expire after 30 days (90 days for free accounts).
 
 ## Project and self-hosting
 
-- [Project site](https://muhib-karim.github.io/readbell/): hosted and self-hosted setup options.
-- [MIT-licensed repository](https://github.com/muhib-karim/readbell): Docker, Node and Cloudflare Workers + D1 setup and API reference.
+- [Project site](https://muhib-karim.github.io/readbell/): client compatibility matrix, signal simulator, and hosted/self-hosted options.
+- [MIT-licensed repository](https://github.com/muhib-karim/readbell): Docker, Node 24, SMTP relay, and Cloudflare Workers + D1 source code.

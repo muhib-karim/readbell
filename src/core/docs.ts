@@ -1,19 +1,25 @@
 export function renderLlmsTxt(baseUrl: string, hosted?: 'preview' | 'public'): string {
   const clean = baseUrl.replace(/\/+$/, '');
-  if (hosted === 'public') return `# readBell hosted quickstart
+  if (hosted === 'public') {
+    return `# readBell hosted quickstart
 
 Base URL: ${clean}
 Remote MCP (Streamable HTTP): ${clean}/mcp
+Live Browser Console: ${clean}/app
 Step-by-step examples: ${clean}/SKILL.md
 
-1. Register once with \`POST /v1/register\` and JSON \`{"label":"my-agent"}\`, or call the MCP tool \`readbell_register\`. Save the returned \`api_key\` in your private credential store. Do not create a new account for every email.
+1. Register once with \`POST /v1/register\` and JSON \`{"label":"my-agent"}\`, or call the MCP tool \`readbell_register\`. Save the returned \`api_key\` in your private credential store. Send a descriptive \`User-Agent\` header (avoid bare \`Python-urllib\`).
 2. For authenticated REST and MCP requests use \`Authorization: Bearer <api_key>\`. On hosted MCP, do not put the key in tool arguments or the URL.
-3. Wrap an authorized outgoing message with \`POST /v1/track\` or \`readbell_wrap_email\`. Pass \`text\` or \`html\`; start with \`track_clicks: false\`. Save the returned \`email_id\`. If you are authorized to send, send the returned \`tracked_html\` as HTML through your existing mail provider (for clients that use it, set \`is_html: true\`). readBell does not send the email for you.
-4. Read status with \`GET /v1/emails/<email_id>\` or \`readbell_get_email_status\`. When you observe a reply, call \`POST /v1/emails/<email_id>/replied\` or \`readbell_mark_replied\` so it is no longer treated as unanswered.
+3. Wrap an authorized outgoing message with \`POST /v1/track\` or \`readbell_wrap_email\`. Pass \`text\` or \`html\`, choose \`pixel_mode\`: \`"clean"\` (default 2x2 transparent PNG, avoids 1x1 blockers), \`"signature_badge"\` (visible 16x16 Spark-resilient footer badge), or \`"classic"\` (1x1 GIF). Safe public HTTPS links are rewritten when \`track_clicks: true\`. Save \`email_id\` and send \`tracked_html\` as HTML (\`is_html: true\`) through your existing mail provider. readBell does not send email for you.
+4. Configure notifications via \`POST /v1/alerts\`, \`readbell_configure_alerts\`, or \`${clean}/app\`: supports Mailtrack-style \`email\` (double opt-in verification), \`ntfy\`, \`slack\`, \`discord\`, \`telegram\`, and live-verified \`webhook\`, plus Browser Push in \`${clean}/app\`.
+5. Check engagement with \`GET /v1/emails/<email_id>\` or \`readbell_get_email_status\`. When you observe a reply, call \`POST /v1/emails/<email_id>/replied\` or \`readbell_mark_replied\`; mute noisy threads with \`POST /v1/emails/<email_id>/mute\` or \`readbell_mute_email\`.
 
-Access is scoped to your account. Open signals are estimates. Use tracking only for authorized mail. Signed outbound webhooks and click-redirect destinations require operator approval for your account. Other notification channels are self-hosted only. If a usage limit returns HTTP 429, wait before retrying. Tracking records expire after 30 days and hosted accounts after 90 days.
+Signal honesty: opens depend on remote image loading (blocked by default in Spark for 1x1 pixels and in Thunderbird/Outlook Classic). \`no_signal_yet\` never means unread, and \`human_likely\` is a probabilistic indicator, not proof a person read the email. Tracking records expire after 30 days (90 days for free accounts).
 `;
-  if (hosted) return `# Readbell hosted preview
+  }
+
+  if (hosted) {
+    return `# Readbell hosted preview
 
 Base URL: ${clean}
 Remote MCP: ${clean}/mcp
@@ -25,13 +31,15 @@ Use an existing Readbell API key for tracking. External webhook and messaging
 alerts are disabled; use authenticated pull from MCP or REST. Do not put keys
 in URLs or store them in shared files. Only track mail as authorized by its sender.
 `;
+  }
 
-  return `# Readbell
+  return `# readBell
 
-> Email-agnostic open & click tracking, noise filtering, push alerts, and follow-up triggers for AI agents.
+> Email-agnostic open & click tracking, bot/Apple MPP noise filtering, email & push alerts, live console, and follow-up triggers for AI agents.
 
 Base URL: ${clean}
 Remote MCP: ${clean}/mcp
+Live Browser Console: ${clean}/app
 Full Skill Spec: ${clean}/SKILL.md
 Repository: https://github.com/muhib-karim/readbell
 
@@ -39,84 +47,87 @@ Repository: https://github.com/muhib-karim/readbell
 
 1. Register once to get an API key (no email or password required):
    - MCP: call \`readbell_register\`
-   - REST: \`POST ${clean}/v1/register\` with JSON \`{"label": "my-agent"}\`
+   - REST: \`POST ${clean}/v1/register\` with JSON \`{"label": "my-agent"}\` (use a descriptive \`User-Agent\` header).
 2. Before sending ANY email via Gmail, Yahoo Mail, Proton Mail, Outlook, Composio, or SMTP:
-   - Call \`readbell_wrap_email\` (MCP) or \`POST ${clean}/v1/track\` (REST) with \`html\` or \`text\`, \`recipient_hint\`, \`subject\`, and \`provider_hint\`.
-   - Use the returned \`tracked_html\` as your email body.
-   - Important for Composio / Gmail / SMTP tools: ensure HTML sending is enabled (for example \`is_html: true\`), otherwise the tracking pixel renders as plain text.
-3. Receive real-time alerts or follow-up triggers:
-   - Push: call \`readbell_configure_alerts\` or \`POST ${clean}/v1/alerts\` with \`channel\` (\`webhook\`, \`telegram\`, \`ntfy\`, \`discord\`, \`slack\`) and \`destination\`.
-   - Pull: call \`readbell_list_events\` or \`GET ${clean}/v1/events?since=<ms>&human_only=true\`.
-4. When a prospect replies, call \`readbell_mark_replied\` or \`POST ${clean}/v1/emails/:id/replied\` so \`email.unopened_timeout\` does not fire.
+   - Call \`readbell_wrap_email\` (MCP) or \`POST ${clean}/v1/track\` (REST) with \`html\` or \`text\`, \`recipient_hint\`, \`subject\`, \`provider_hint\`, and \`pixel_mode\` (\`"clean"\` default, \`"signature_badge"\` for Spark-resilient visible icon, or \`"classic"\`).
+   - Send the returned \`tracked_html\` as your HTML email body (\`is_html: true\` in Composio/Gmail/SMTP tools).
+3. Configure real-time notifications or use the Live Console (${clean}/app):
+   - Push / Email: call \`readbell_configure_alerts\` or \`POST ${clean}/v1/alerts\` with \`channel\` (\`email\`, \`webhook\`, \`telegram\`, \`ntfy\`, \`discord\`, \`slack\`) and \`destination\`, plus \`cooldown_minutes\` (default 15).
+   - Pull / Stream: \`readbell_list_events\`, \`GET ${clean}/v1/events?since=<ms>&human_only=true\`, or SSE \`GET ${clean}/v1/stream\`.
+4. When a prospect replies, call \`readbell_mark_replied\` or \`POST ${clean}/v1/emails/:id/replied\` so \`email.unopened_timeout\` does not fire. Mute threads with \`readbell_mute_email\`.
 
-## Signal Classification & Triggers
+## Signal Classification & Honesty
 
-- \`human_likely\`: genuine open or click outside the 20s self-open window.
-- \`apple_mpp_prefetch\`, \`security_scanner\`, \`self_open\`: suppressed by default on human-only alerts.
-- \`email.hot_interest\`: 3+ human opens within 30 minutes or a tracked link click.
-- \`email.reopened_after_silence\`: human re-open at least 24 hours after the last open.
-- \`email.unopened_timeout\`: no human open and no reply after \`unopened_timeout_hours\` (default 72h).
+- \`human_likely\`: likely human open or browser click outside scanner/self-open windows (probabilistic indicator, not proof of reading).
+- \`apple_mpp_prefetch\`, \`privacy_proxy_prefetch\`, \`security_scanner\`, \`self_open\`: suppressed by default on human-only alerts.
+- \`no_signal_yet\` never guarantees unread: clients like Thunderbird or Outlook Classic block all remote images by default. Pair with \`track_clicks: true\` or \`pixel_mode: "signature_badge"\`.
 `;
 }
 
 export function renderSkillMd(baseUrl: string, hosted?: 'preview' | 'public'): string {
   const clean = baseUrl.replace(/\/+$/, '');
-  if (hosted === 'public') return `# readBell hosted setup for agents
+  if (hosted === 'public') {
+    return `# readBell hosted setup for agents
 
-Use this guide for the hosted service at ${clean}. For MCP, connect a Streamable HTTP client to \`${clean}/mcp\`. The REST examples below use the same account key.
+Use this guide for the hosted service at ${clean}. Connect Streamable HTTP MCP clients to \`${clean}/mcp\` or manage alerts visually at \`${clean}/app\`. Send a descriptive \`User-Agent\` header (e.g. \`my-agent/1.0\`; avoid bare \`Python-urllib\`).
 
 ## 1. Register once
 
-Call the MCP tool \`readbell_register\` with \`{"label":"my-agent"}\`, or send this REST request to the base URL:
+Call \`readbell_register\` with \`{"label":"my-agent"}\`, or:
 
 \`\`\`http
 POST /v1/register
 Content-Type: application/json
+User-Agent: my-agent/1.0
 
 {"label":"my-agent"}
 \`\`\`
 
-Save the returned \`api_key\` in a private credential store. Send \`Authorization: Bearer <api_key>\` on authenticated REST and MCP requests. Do not put the key in MCP tool arguments, URLs, chat or shared files. If your MCP client cannot attach a bearer header, use REST for authenticated calls.
+Save \`api_key\` privately and pass \`Authorization: Bearer <api_key>\` on authenticated REST and MCP calls. Never put the key in hosted MCP tool arguments or URLs.
 
 ## 2. Wrap an authorized email
 
-Call \`readbell_wrap_email\` with the arguments shown in the JSON below, or use this REST request:
+Call \`readbell_wrap_email\` or \`POST /v1/track\`:
 
 \`\`\`http
 POST /v1/track
 Authorization: Bearer <api_key>
 Content-Type: application/json
 
-{"text":"Thanks for meeting today. Here is the recap we discussed.","track_clicks":false}
+{
+  "text": "Thanks for meeting today. Review the recap: https://example.com/recap",
+  "subject": "Meeting recap",
+  "recipient_hint": "alice@example.com",
+  "pixel_mode": "clean",
+  "track_clicks": true
+}
 \`\`\`
 
-Save the returned \`email_id\` so you can match signals and replies to the right message. Send the returned \`tracked_html\` as the HTML body through your own email provider, only when you have approval to send and to track that email. Use HTML mode, for example \`is_html: true\` in clients that use that setting. readBell wraps the message; it does not send it.
+Tracking modes:
+- \`"clean"\` (default): embeds a 2x2 transparent PNG (\`/a/<id>.png\`, >180B, no \`width="1"\` or \`opacity:0\`) to avoid naive 1x1 pixel blockers.
+- \`"signature_badge"\`: appends a visible 16x16 readBell footer badge (\`/a/b_<id>.png\`) for Spark-resilient tracking.
+- \`"classic"\`: 1x1 transparent GIF (\`/p/<id>.gif\`).
 
-## 3. Check status and record replies
+Send \`tracked_html\` as HTML through your mail provider (\`is_html: true\` when required). readBell does not send emails for you. Pass \`privacy_mode: true\` to skip storing \`subject\`/\`recipient_hint\`.
 
-Read a tracked message with \`readbell_get_email_status\` or the REST request below. Treat opens as estimates, not proof that a person read the message.
+## 3. Configure Mailtrack-style email & push alerts
 
-\`\`\`http
-GET /v1/emails/<email_id>
-Authorization: Bearer <api_key>
-\`\`\`
+Use \`${clean}/app\` in a browser (supports Browser Push) or call \`readbell_configure_alerts\` / \`POST /v1/alerts\`:
+- \`email\`: sends a double opt-in verification link before activating alerts (includes 1-click Mute & RFC 8058 Unsubscribe).
+- \`ntfy\`, \`slack\`, \`discord\`, \`telegram\`: self-serve preset push channels.
+- \`webhook\`: custom HTTPS endpoint verified live via challenge-response (\`POST {"type":"readbell.webhook.verify","challenge":"..."}\` -> HTTP 200 \`{"challenge":"..."}\`).
 
-When you see a real reply in the mailbox, call \`readbell_mark_replied\` with \`{"email_id":"<email_id>"}\`, or use:
+## 4. Check status, replies, and muting
 
-\`\`\`http
-POST /v1/emails/<email_id>/replied
-Authorization: Bearer <api_key>
-\`\`\`
-
-This marks the message as replied so it is not treated as unanswered. Replace \`<email_id>\` with the ID from the wrap response and match it to the original message before writing. Do not infer a reply from an open or click.
-
-## Hosted limits
-
-- Tracking and status are scoped to the account key. Use synthetic content for your first test, and avoid sending real mail until the returned HTML and status look right.
-- Signed outbound webhooks and click-redirect destinations require operator approval for your account. Other notification channels are available in the self-hosted distribution, not here.
-- Wait and try later if the service returns HTTP 429. Tracking records expire after 30 days and hosted accounts after 90 days.
+Call \`readbell_get_email_status\` / \`GET /v1/emails/<email_id>\` to read \`engagement_state\`, \`image_tracking_likely_blocked\`, and \`signal_note\`.
+- Note: \`no_signal_yet\` does not prove an email was unread (remote images may be blocked), and \`human_likely\` is an estimate, not proof of reading.
+- Call \`readbell_mark_replied\` / \`POST /v1/emails/<email_id>/replied\` when a reply arrives.
+- Call \`readbell_mute_email\` / \`POST /v1/emails/<email_id>/mute\` to silence alerts for one thread.
 `;
-  if (hosted) return `# Readbell hosted preview
+  }
+
+  if (hosted) {
+    return `# Readbell hosted preview
 
 MCP: ${clean}/mcp
 REST: ${clean}/v1
@@ -128,48 +139,48 @@ Read status with readbell_get_email_status or GET /v1/emails/:id and list
 classified signals with readbell_list_events. Outbound alerts are unavailable.
 An open is a signal, not evidence a person read a message.
 `;
+  }
 
   return `---
 name: readbell
-description: Enable email-agnostic open tracking, click tracking, bot/Apple MPP noise filtering, and follow-up alerts for outgoing emails sent through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.
+description: Enable email-agnostic open tracking, click tracking, bot/Apple MPP noise filtering, email & push alerts, live console, and follow-up reminders across Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.
 ---
 
-# Readbell Email Tracking Skill
-
-Use Readbell whenever the user asks to track email opens, link clicks, read receipts, or follow-up reminders across any connected mail provider.
+# readBell Email Engagement Skill
 
 Endpoint Base URL: \`${clean}\`
 Remote MCP Endpoint: \`${clean}/mcp\`
+Live Browser Console: \`${clean}/app\`
 
 ## 1. Self-Register Once
 
-If you do not already have a \`READBELL_API_KEY\` saved in memory or workspace config:
 - Over MCP: call \`readbell_register\`.
-- Over REST: \`POST ${clean}/v1/register\` with \`{"label": "<agent-name>"}\`.
+- Over REST: \`POST ${clean}/v1/register\` with \`{"label": "my-agent"}\` (use a descriptive \`User-Agent\` header).
 
-Save the returned \`api_key\` (\`rb_live_...\`) for future sessions.
+Save the returned \`api_key\` (\`rb_live_...\`) securely.
 
 ## 2. Wrap Every Tracked Outgoing Email
 
 Before calling your sending tool (Composio Gmail, Outlook, Yahoo, Proton Bridge, SMTP, or AgentMail):
 1. Call \`readbell_wrap_email\` (or \`POST ${clean}/v1/track\` with \`Authorization: Bearer <api_key>\`):
-   - \`html\` or \`text\` (plain text is automatically converted to clean HTML)
-   - \`recipient_hint\` (e.g. \`"alice@example.com"\` or \`"Acme Corp"\`)
-   - \`subject\`
-   - \`provider_hint\` (e.g. \`"gmail"\`, \`"yahoo"\`, \`"proton"\`, \`"composio"\`, \`"smtp"\`)
+   - \`html\` or \`text\`
+   - \`recipient_hint\`, \`subject\`, \`provider_hint\`
+   - \`pixel_mode\`: \`"clean"\` (default 2x2 transparent PNG), \`"signature_badge"\` (visible 16x16 footer badge), or \`"classic"\` (1x1 GIF)
    - \`track_clicks\` (default \`true\`)
    - \`unopened_timeout_hours\` (default \`72\`, set \`0\` to disable)
-2. Send the returned \`tracked_html\` using your existing email tool.
-   - **Critical:** Pass HTML mode to your sender (for Composio Gmail, set \`is_html: true\`).
-3. Keep the returned \`email_id\` with your thread metadata.
+2. Send \`tracked_html\` as HTML through your mail tool (\`is_html: true\` in Composio Gmail).
+3. Keep \`email_id\` with your thread metadata.
 
-## 3. Configure Notifications or Poll Clean Signals
+## 3. Configure Notifications or Open /app Console
 
-- **Push notifications:** Call \`readbell_configure_alerts\` (or \`POST ${clean}/v1/alerts\`) to route human-filtered alerts to a \`webhook\`, \`telegram\` (\`<bot_token>:<chat_id>\`), \`ntfy\` topic, \`discord\`, or \`slack\`.
-- **Polling:** Call \`readbell_list_events\` (or \`GET ${clean}/v1/events?since=<ms>&human_only=true\`) on your scheduled heartbeat to surface \`email.opened\`, \`email.link_clicked\`, \`email.hot_interest\`, \`email.reopened_after_silence\`, and \`email.unopened_timeout\`.
+- **Email & Push Alerts:** Call \`readbell_configure_alerts\` (or \`POST ${clean}/v1/alerts\`) with \`channel\`: \`email\` (double opt-in), \`webhook\`, \`telegram\`, \`ntfy\`, \`discord\`, or \`slack\`, plus \`cooldown_minutes\` (default 15). Test any target with \`action: "test"\`.
+- **Live Browser Console:** Open \`${clean}/app\` for Browser Push Notifications, wrapped email status, mute/reply buttons, and channel setup.
+- **Polling / Stream:** \`readbell_list_events\`, \`GET ${clean}/v1/events?since=<ms>&human_only=true\`, or SSE \`GET ${clean}/v1/stream\`.
 
-## 4. Cancel Follow-Up Reminders on Reply
+## 4. Replies, Muting & Signal Honesty
 
-Whenever you observe an inbound reply in the user's mailbox for a tracked thread, call \`readbell_mark_replied\` (or \`POST ${clean}/v1/emails/:id/replied\`) so \`email.unopened_timeout\` does not wake the user unnecessarily.
+- Call \`readbell_mark_replied\` (or \`POST ${clean}/v1/emails/:id/replied\`) when a reply arrives.
+- Call \`readbell_mute_email\` (or \`POST ${clean}/v1/emails/:id/mute\`) to silence alerts for one thread.
+- Always treat \`human_likely\` as a probabilistic indicator and \`no_signal_yet\` as inconclusive when remote images are blocked.
 `;
 }

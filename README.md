@@ -2,7 +2,7 @@
 
 Open-source email tracking and follow-up triggers for AI agents. Connect through MCP or REST and keep using your existing email provider.
 
-**[Visit the site](https://muhib-karim.github.io/readbell/)** · **[Connect your agent](https://readbell.muhibkarim.me/llms.txt)** · [Self-host](#option-b-self-host-on-any-vm-with-docker-or-node-24)
+**[Visit the site](https://muhib-karim.github.io/readbell/)** · **[Open Live Console](https://readbell.muhibkarim.me/app)** · **[Connect your agent](https://readbell.muhibkarim.me/llms.txt)** · [Self-host](#option-b-self-host-on-any-vm-with-docker-or-node-24)
 
 [![readBell's signal simulator classifies an Apple Mail Privacy Protection prefetch and suppresses its alert](readbell-signal-demo.png)](https://muhib-karim.github.io/readbell/#signals)
 
@@ -42,11 +42,11 @@ Read https://readbell.muhibkarim.me/llms.txt and connect my readBell server at h
 ## Why readBell
 
 - **Works with any mailbox:** Zero Gmail OAuth wall and zero inbox passwords. Wrap emails before sending through Composio, Gmail, Yahoo, Proton Bridge, Outlook, or custom SMTP.
-- **Real signal classification:** Separates `human_likely` opens (and repeat `GoogleImageProxy` loads) from `apple_mpp_prefetch`, `security_scanner` bots (Microsoft Safe Links, Proofpoint, Barracuda, Slackbot), and 20-second `self_open` views.
-- **Built-in push & webhooks:** Self-hosted readBell supports Telegram, ntfy, Discord, Slack, and webhooks. Hosted readBell supports operator-approved signed webhooks.
-- **Autonomous follow-up triggers:** Automatically emits `email.hot_interest` (3+ opens in 30m or a link click), `email.reopened_after_silence` (re-open after 24h+), and `email.unopened_timeout` (unopened & unreplied after 72h).
-- **Privacy-first by architecture:** Message bodies are processed strictly in memory and never stored in the database.
-- **Dual runtime, single TypeScript codebase:** Runs identically on **Cloudflare Workers + D1 ($0/mo free tier)** and **Node 24 + built-in SQLite** (`docker compose up -d`).
+- **Anti-heuristic tracking modes:** Defaults to `clean` (2×2 transparent PNG, >180 B, no `width="1"` or `opacity:0`, top-of-body placement on >75 KB emails to beat Gmail clipping), plus `signature_badge` (visible 16×16 Spark-resilient footer icon) and `classic` (1×1 GIF).
+- **Real signal classification:** Separates `human_likely` opens (`GoogleImageProxy`, `YahooMailProxy`, `FastmailUA`, direct browsers) and user-gesture `Sec-Fetch-User` clicks from `apple_mpp_prefetch`, `privacy_proxy_prefetch` (Proton), `security_scanner` (Safe Links / Proofpoint / Mimecast / `HEAD` / multi-link bursts), and 20-second `self_open` views.
+- **Email alerts, live console & push notifications:** Supports Mailtrack-style `email` alerts (double opt-in, 1-click mute, RFC 8058 unsubscribe, repeat-open cooldown), Browser Push in [`/app`](https://readbell.muhibkarim.me/app), `ntfy`, `slack`, `discord`, `telegram`, and live-verified `webhook` targets across both hosted and self-hosted deployments.
+- **Honest signal boundaries:** Message bodies are never stored. Clients like Thunderbird or Classic Outlook that hard-block all remote images produce `no_signal_yet` unless a tracked link is clicked or a reply arrives (`image_tracking_likely_blocked: true`); `human_likely` is an indicator, not proof of reading.
+- **Dual runtime, single TypeScript codebase:** Runs identically on **Cloudflare Workers + D1 ($0/mo free tier)** and **Node 24 + built-in SQLite + SMTP** (`docker compose up -d`).
 
 ---
 
@@ -112,8 +112,9 @@ Your agent calls `readbell_register` once (no browser OAuth required) to receive
 ## REST Quickstart
 
 ```bash
-# 1. Self-register (zero email or OAuth required)
+# 1. Self-register (zero email or OAuth required; send a descriptive User-Agent header)
 curl -s -X POST https://readbell.muhibkarim.me/v1/register \
+  -H "User-Agent: my-agent/1.0" \
   -H "Content-Type: application/json" \
   -d '{"label":"my-agent"}'
 
@@ -122,25 +123,39 @@ curl -s -X POST https://readbell.muhibkarim.me/v1/track \
   -H "Authorization: Bearer rb_live_..." \
   -H "Content-Type: application/json" \
   -d '{
-    "html": "<p>Hi Alice, here is the proposal.</p>",
+    "html": "<p>Hi Alice, review <a href=\"https://example.com/q3\">the proposal</a>.</p>",
     "recipient_hint": "alice@example.com",
     "subject": "Q3 Proposal",
     "provider_hint": "proton",
-    "track_clicks": false
+    "pixel_mode": "clean",
+    "track_clicks": true
   }'
 
-# 3. Configure push alerts on your self-hosted instance (ntfy example)
-curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
+# 3. Configure Mailtrack-style email or push alerts (works on hosted and self-hosted!)
+curl -s -X POST https://readbell.muhibkarim.me/v1/alerts \
   -H "Authorization: Bearer rb_live_..." \
   -H "Content-Type: application/json" \
   -d '{
     "channel": "ntfy",
     "destination": "my-readbell-alerts",
-    "human_only": true
+    "human_only": true,
+    "cooldown_minutes": 15
   }'
 ```
 
-> **Composio / Gmail / SMTP Note:** Always pass HTML mode enabled (for example `is_html: true` in Composio Gmail) when sending `tracked_html`, otherwise the tracking pixel renders as literal text.
+> **Composio / Gmail / SMTP Note:** Always pass HTML mode enabled (for example `is_html: true` in Composio Gmail) when sending `tracked_html`. For programmatic Python/Go scripts hitting `readbell.muhibkarim.me`, set a descriptive `User-Agent` header (e.g., `my-agent/1.0`; bare `Python-urllib` may be rejected by Cloudflare Browser Integrity Check).
+
+---
+
+## Email Client Compatibility & Honest Limits
+
+| Mail Client | Default Behavior | readBell Strategy |
+| --- | --- | --- |
+| **Gmail (Web / Mobile)** | Loads via `GoogleImageProxy` for trusted senders; clips emails >102 KB | `clean` 2×2 PNG + top-of-body placement >75 KB + click tracking |
+| **Spark Mail** | Remote images ON, strips 1×1 pixels by default | `clean` 2×2 PNG (>180 B) or `signature_badge` (visible 16×16) + click tracking |
+| **Apple Mail (MPP)** | Prefetches images on arrival via iCloud relay (`Mozilla/5.0`) | Filtered as `apple_mpp_prefetch`; Safari Private Relay clicks stay `human_likely` |
+| **Outlook / M365** | Classic blocks images by default; Defender Safe Links scans URLs | `HEAD`/timing/burst/header click-scanner filter + reply detection |
+| **Proton / Thunderbird** | Strips trackers or blocks all remote images by default | No remote pixel can fire; use Click Tracking + Reply marking + `image_tracking_likely_blocked` |
 
 ---
 
@@ -148,15 +163,17 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 
 | Capability | REST Endpoint | MCP Tool | Auth |
 | --- | --- | --- | --- |
+| Live browser console | `GET /app` | — | Key in UI |
 | Self-register agent | `POST /v1/register` | `readbell_register` | None |
 | Wrap HTML or plain text | `POST /v1/track` | `readbell_wrap_email` | API key |
 | List tracked emails | `GET /v1/emails` | — | API key |
 | Inspect single email | `GET /v1/emails/:id` | `readbell_get_email_status` | API key |
-| Poll filtered events | `GET /v1/events` | `readbell_list_events` | API key |
-| Configure push alerts | `POST / GET / DELETE /v1/alerts` | `readbell_configure_alerts` | API key |
+| Mute / unmute thread alerts | `POST/DELETE /v1/emails/:id/mute` | `readbell_mute_email` | API key |
+| Poll or stream events | `GET /v1/events`, `GET /v1/stream` | `readbell_list_events` | API key |
+| Configure & test alerts | `POST/GET/DELETE /v1/alerts`, `/test` | `readbell_configure_alerts` | API key |
 | Cancel timeout on reply | `POST /v1/emails/:id/replied` | `readbell_mark_replied` | API key |
 | Agent discovery docs | `GET /llms.txt`, `GET /SKILL.md` | — | None |
-| Open pixel / Click redirect | `GET /p/:id.gif`, `GET /c/:linkId` | — | Public |
+| Open assets / Click redirect | `GET /a/:id.png`, `/p/:id.gif`, `/c/:linkId` | — | Public |
 
 ---
 
@@ -194,9 +211,9 @@ curl -s -X POST https://your-self-hosted-readbell.example/v1/alerts \
 
 | Plan | Price | What You Get |
 | --- | --- | --- |
-| **Free Hosted** (`readbell.muhibkarim.me`) | **$0/mo** | Zero-setup open tracking, Apple MPP/bot filtering, MCP + REST |
-| **Self-Hosted** (`Cloudflare / Docker`) | **$0 forever** | Unlimited emails, click tracking, all push channels (Telegram, ntfy, Discord, Slack, Webhooks) |
-| **readBell Pro Hosted** | **US$5/month** | Up to 2,500 email-tracking requests and 10,000 tracked events per account per day. Hosted alerts support up to two operator-approved webhook destinations per account. Click tracking also requires approval. |
+| **Free Hosted** (`readbell.muhibkarim.me`) | **$0/mo** | 50 tracked emails/day, 200 events/day, 5 alert channels (email, ntfy, Slack, Discord, Telegram, verified webhooks), safe HTTPS click tracking, live `/app` console |
+| **Self-Hosted** (`Cloudflare / Docker`) | **$0 forever** | Unlimited emails, click tracking, SMTP & HTTP email alerts, all push channels, live `/app` console |
+| **readBell Pro Hosted** | **US$5/month** | 2,500 tracked emails/day, 25,000 events/day, 25 notification channels, 25 tracked links/email, priority email/push alerts, and live `/app` console |
 
 [Get readBell Pro](https://buy.stripe.com/3cI4gAcPQeXR9rkazjfAc00) · [Manage Billing](https://billing.stripe.com/p/login/3cI4gAcPQeXR9rkazjfAc00) · [Privacy and terms](https://muhib-karim.github.io/readbell/privacy.html) · [Support](mailto:contact@muhibkarim.me)
 

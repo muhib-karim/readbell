@@ -1,12 +1,23 @@
 export type Classification =
   | 'human_likely'
   | 'apple_mpp_prefetch'
+  | 'privacy_proxy_prefetch'
   | 'security_scanner'
   | 'self_open';
 
 export type Confidence = 'high' | 'medium' | 'low';
 
 export type DeviceType = 'desktop' | 'mobile' | 'proxy' | 'bot';
+
+export type PixelMode = 'clean' | 'signature_badge' | 'classic';
+
+export type EngagementState =
+  | 'replied'
+  | 'clicked'
+  | 'opened_human_likely'
+  | 'proxied_prefetch_only'
+  | 'scanner_only'
+  | 'no_signal_yet';
 
 export type EventType =
   | 'email.opened'
@@ -15,7 +26,13 @@ export type EventType =
   | 'email.reopened_after_silence'
   | 'email.unopened_timeout';
 
-export type AlertChannel = 'webhook' | 'telegram' | 'ntfy' | 'discord' | 'slack';
+export type AlertChannel =
+  | 'email'
+  | 'webhook'
+  | 'telegram'
+  | 'ntfy'
+  | 'discord'
+  | 'slack';
 
 export interface AccountRecord {
   id: string;
@@ -39,9 +56,13 @@ export interface EmailRecord {
   human_open_count: number;
   total_open_count: number;
   click_count: number;
+  human_click_count: number;
   hot_interest_notified: number;
   unopened_timeout_notified: number;
   replied_at: number | null;
+  muted: number;
+  last_alerted_at: number | null;
+  pixel_mode: PixelMode;
 }
 
 export interface LinkRecord {
@@ -80,6 +101,13 @@ export interface AlertTargetRecord {
   events_json: string;
   enabled: number;
   created_at: number;
+  verified: number;
+  verification_token_hash: string | null;
+  verification_expires_at: number | null;
+  cooldown_minutes: number;
+  consecutive_failures: number;
+  last_error: string | null;
+  last_delivered_at: number | null;
 }
 
 export interface AlertPayload {
@@ -100,6 +128,9 @@ export interface AlertPayload {
   total_open_count: number;
   click_count: number;
   target_url: string | null;
+  mute_url?: string;
+  unsubscribe_url?: string;
+  signal_note?: string;
 }
 
 export type FetchLike = (
