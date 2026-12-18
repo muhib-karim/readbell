@@ -75,6 +75,27 @@ describe('hosted Stripe subscription fulfillment', () => {
   });
   afterEach(()=>db.close());
 
+  it('uses the configured Stripe origin once and refuses every redirect without following it', async()=>{
+    const target = 'https://unexpected-redirect.example.invalid/capture';
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response());
+    const billing = createStripeBilling(fixture,billingStore,{fetcher,now:()=>now})!;
+    for (const status of [300,301,302,303,304,305,306,307,308,399]) {
+      fetcher.mockReset().mockResolvedValueOnce(new Response(null,{status,headers:{location:target}}));
+      await expect(billing.claim(claim())).rejects.toMatchObject({status:503,code:'billing_verification_unavailable'});
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      const [input,init] = fetcher.mock.calls[0]!;
+      expect(new URL(String(input)).origin).toBe('https://api.stripe.com');
+      expect(init?.method).toBe('GET');
+      expect(init?.redirect).toBe('manual');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+    }
+    fetcher.mockReset().mockResolvedValueOnce(new Response(null,{status:303,headers:{location:target}}));
+    const event = await webhook('checkout.session.completed','evt_redirect_fixture',{id:paid});
+    await expect(billing.webhook(event)).rejects.toMatchObject({status:503,code:'billing_verification_unavailable'});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(await billingStore.hasEvent('evt_redirect_fixture')).toBe(false);
+  });
+
   it('verifies the exact signed bytes, rejects changed bytes, replay timestamps and missing signatures', async()=>{
     const payload=JSON.stringify({message:'synthetic ü'});
     const signature=await signed(payload);
