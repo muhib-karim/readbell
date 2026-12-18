@@ -1,10 +1,16 @@
 import { ServiceError } from './service.js';
 import { hmacSha256Hex, validatePublicUrl } from './crypto.js';
 import type { FetchLike } from '../types.js';
+import type { Plan } from './stripe-billing.js';
 import type { D1Adapter } from '../db/d1.js';
 
 export interface EdgeRateLimiter { limit(input: { key: string }): Promise<{ success: boolean }> }
+export const HOSTED_PLAN_LIMITS = {
+  free: { track: 24, alert: 2, event: 12 },
+  pro: { track: 2500, alert: 100, event: 10_000 },
+} as const;
 export interface HostedPublicPolicy {
+  planFor(accountId: string): Promise<Plan>;
   edge(ip: string | undefined, family: 'api' | 'signup' | 'pixel'): Promise<boolean>;
   reserve(family: 'signup' | 'track' | 'alert' | 'event', accountOrResource?: string): Promise<boolean>;
   admitAlert(accountId: string, input: unknown): unknown;
@@ -35,6 +41,7 @@ export function createHostedPublicPolicy(options: {
   webhookBindings?: string;
   clickOrigins?: string;
   fetcher?: FetchLike;
+  planFor?: (accountId: string) => Promise<Plan>;
 }): HostedPublicPolicy {
   const targets = decodeMap(options.webhookBindings);
   const clickOrigins = decodeMap(options.clickOrigins);
@@ -49,7 +56,9 @@ export function createHostedPublicPolicy(options: {
     }
     return null;
   }
+  const planFor = options.planFor ?? (async () => 'free' as const);
   return {
+    planFor,
     async edge(ip, family) {
       if (!options.limiter) return false;
       try {
@@ -59,10 +68,12 @@ export function createHostedPublicPolicy(options: {
     async reserve(family, key) {
       const window = Math.floor(Date.now() / 86_400_000);
       // D1 counters are global, unlike Cloudflare's approximate per-edge limiter.
-      const tenantLimits = { track: 24, alert: 2, event: 12 } as const;
-      const totals = { signup: 24, track: 360, alert: 72, event: 2000 } as const;
-      if (family !== 'signup' && key && !(await options.storage.reserveHostedQuota(`${family}:${key}`, window, tenantLimits[family]))) return false;
-      return options.storage.reserveHostedQuota(`${family}:global`, window, totals[family]);
+      if (family === 'signup') return options.storage.reserveHostedQuota('signup:global', window, 24);
+      if (!key) return false;
+      const plan = await planFor(key);
+      const totals = plan === 'pro' ? { track: 10_000, alert: 400, event: 30_000 } : { track: 360, alert: 72, event: 2000 };
+      if (!(await options.storage.reserveHostedQuota(`${family}:${key}`, window, HOSTED_PLAN_LIMITS[plan][family]))) return false;
+      return options.storage.reserveHostedQuota(plan === 'pro' ? `${family}:global:pro` : `${family}:global`, window, totals[family]);
     },
     admitAlert(account, input) {
       if (!input || typeof input !== 'object') throw new ServiceError(400, 'invalid_destination', 'Approved webhook required');

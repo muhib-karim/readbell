@@ -71,7 +71,7 @@ describe('Readbell REST API & Triggers', () => {
   it('serves health, llms.txt, and SKILL.md with dynamic baseUrl', async () => {
     const health = await app.request('/health');
     expect(health.status).toBe(200);
-    expect(await health.json()).toMatchObject({ ok: true, service: 'readbell' });
+    expect(await health.json()).toMatchObject({ ok: true, service: 'readBell' });
 
     const llms = await app.request('/llms.txt');
     expect(llms.status).toBe(200);

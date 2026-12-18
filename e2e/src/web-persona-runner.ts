@@ -801,7 +801,9 @@ async function main() {
         }
 
         const pixelBox = await emailPage.locator('img').first().boundingBox();
-        if (pixelBox && (pixelBox.width > 1 || pixelBox.height > 1)) {
+        // Bounding boxes may round a CSS pixel slightly upward on mobile browsers.
+        const pixelLimit = 1 + 0.0001;
+        if (pixelBox && (pixelBox.width > pixelLimit || pixelBox.height > pixelLimit)) {
           pushFinding({
             category: 'ux',
             severity: 'high',

@@ -1,7 +1,9 @@
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { bodyLimit } from 'hono/body-limit';
-import type { HostedPublicPolicy } from './core/hosted.js';
+import { HOSTED_PLAN_LIMITS, type HostedPublicPolicy } from './core/hosted.js';
+import type { StripeBilling } from './core/stripe-billing.js';
+import {billingCompletePage, billingCompleteScript, billingPageHeaders} from './core/billing-page.js';
 import type { StorageAdapter } from './db/adapter.js';
 import type { AccountRecord, FetchLike } from './types.js';
 import { sha256Hex } from './core/crypto.js';
@@ -33,7 +35,7 @@ export interface CreateAppOptions {
   cronSecret?: string;
   fetcher?: FetchLike;
   /** Production-hosted mode: invite-only signup; callback delivery unavailable. */
-  hosted?: { registrationToken?: string; publicPolicy?: HostedPublicPolicy };
+  hosted?: { registrationToken?: string; publicPolicy?: HostedPublicPolicy; billing?: StripeBilling };
 }
 
 function resolveBaseUrlFactory(configuredBaseUrl?: string) {
@@ -189,13 +191,14 @@ export function createApp(options: CreateAppOptions) {
   });
 
   app.get('/health', (c) =>
-    c.json({ ok: true, service: 'readbell', version: '0.1.0' })
+    c.json({ ok: true, service: 'readBell', service_id: 'readbell', version: '0.1.0' })
   );
 
   app.get('/', (c) => {
     const baseUrl = resolveBaseUrl(c);
     return c.json({
-      service: 'Readbell',
+      service: 'readBell',
+      service_id: 'readbell',
       version: '0.1.0',
       description:
         'Email-agnostic open & click tracking with bot filtering, push alerts, and follow-up triggers for AI agents.',
@@ -219,6 +222,37 @@ export function createApp(options: CreateAppOptions) {
       'Content-Type': 'text/markdown; charset=utf-8',
     })
   );
+
+  if (hosted) {
+    const billing = hosted.billing;
+    app.post('/v1/webhooks/stripe', async (c) => {
+      if (!c.req.header('stripe-signature')) throw new ServiceError(400, 'invalid_stripe_signature', 'Stripe signature required.');
+      if (!billing) throw new ServiceError(503, 'billing_not_configured', 'Billing is unavailable.');
+      await billing.webhook(c.req.raw);
+      return c.json({received:true});
+    });
+    app.post('/v1/billing/claim', async (c) => {
+      const origin = c.req.header('origin');
+      c.header('Cache-Control', 'no-store');
+      c.header('Referrer-Policy', 'no-referrer');
+      if (origin && origin !== new URL(c.req.url).origin) throw new ServiceError(403, 'claim_origin_rejected', 'Use readBell to activate checkout.');
+      if (!billing) throw new ServiceError(503, 'billing_not_configured', 'Billing is unavailable.');
+      return c.json(await billing.claim(c.req.raw));
+    });
+    app.get('/billing/complete', (c) => billing
+      ? c.body(billingCompletePage, 200, {...billingPageHeaders, 'Content-Type':'text/html; charset=utf-8'})
+      : c.text('Billing is not available yet.', 503, billingPageHeaders));
+    app.get('/billing/complete.js', (c) => billing
+      ? c.body(billingCompleteScript, 200, {...billingPageHeaders, 'Content-Type':'application/javascript; charset=utf-8'})
+      : c.text('Billing is not available yet.', 503, billingPageHeaders));
+  }
+  if (publicPolicy) {
+    app.get('/v1/account', async (c) => {
+      const account = await requireAccount(storage, c);
+      const plan = await publicPolicy.planFor(account.id);
+      return c.json({account_id:account.id, plan, daily_limits:HOSTED_PLAN_LIMITS[plan]});
+    });
+  }
 
   app.post('/v1/register', async (c) => {
     await requireRegistration(c);
@@ -376,7 +410,7 @@ export function createApp(options: CreateAppOptions) {
       const ip = c.req.header('cf-connecting-ip');
       const email = /^em_[0-9a-f]{20}$/.test(emailId) && await publicPolicy.edge(ip, 'pixel')
         ? await storage.getEmailById(emailId) : null;
-      if (!email || !(await publicPolicy.reserve('event', email.id))) {
+      if (!email || !(await publicPolicy.reserve('event', email.account_id))) {
         return new Response(TRANSPARENT_GIF_BYTES, { status: 200, headers: PIXEL_HEADERS });
       }
     }
@@ -413,7 +447,7 @@ export function createApp(options: CreateAppOptions) {
       let destination: URL;
       try { destination = new URL(link.target_url); } catch { return c.json({error:'not_found'}, 404); }
       if (!publicPolicy.allowClick(link.account_id, destination)) return c.json({error:'not_found'}, 404);
-      if (!(await publicPolicy.reserve('event', link.email_id))) return c.redirect(link.target_url, 302);
+      if (!(await publicPolicy.reserve('event', link.account_id))) return c.redirect(link.target_url, 302);
     }
     const work = recordClickAndEvaluateTriggers(
       storage,

@@ -6,6 +6,8 @@ import type {
 import { createApp, denyHostedEgress } from './app.js';
 import { processUnopenedTimeouts } from './core/triggers.js';
 import { D1Adapter } from './db/d1.js';
+import { D1BillingStore } from './db/billing.js';
+import { createStripeBilling } from './core/stripe-billing.js';
 import { createHostedPublicPolicy, type EdgeRateLimiter } from './core/hosted.js';
 
 export interface Env {
@@ -17,11 +19,16 @@ export interface Env {
   READBELL_RATE_LIMITER?: EdgeRateLimiter;
   READBELL_WEBHOOK_BINDINGS?: string;
   READBELL_CLICK_ORIGINS?: string;
+  READBELL_STRIPE_MODE?: 'test' | 'live';
+  READBELL_STRIPE_PRICE_ID?: string;
+  READBELL_STRIPE_PAYMENT_LINK_ID?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_SECRET_KEY?: string;
 }
 
 function managedPolicy(env: Env, storage: D1Adapter) {
   if (env.READBELL_PUBLIC_SIGNUP !== 'true') return undefined;
-  return createHostedPublicPolicy({ storage, limiter: env.READBELL_RATE_LIMITER, webhookBindings: env.READBELL_WEBHOOK_BINDINGS, clickOrigins: env.READBELL_CLICK_ORIGINS });
+  return createHostedPublicPolicy({ storage, planFor: (id) => storage.getHostedPlan(id), limiter: env.READBELL_RATE_LIMITER, webhookBindings: env.READBELL_WEBHOOK_BINDINGS, clickOrigins: env.READBELL_CLICK_ORIGINS });
 }
 
 export default {
@@ -30,12 +37,17 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
-    const storage = new D1Adapter(env.DB, true);
+    const storage = new D1Adapter(env.DB, true, env.READBELL_STRIPE_MODE === 'test');
+    const mode = env.READBELL_STRIPE_MODE;
+    const billing = (mode === 'test' || mode === 'live') ? createStripeBilling({
+      apiKey: env.STRIPE_SECRET_KEY ?? '', webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? '',
+      priceId: env.READBELL_STRIPE_PRICE_ID ?? '', paymentLinkId: env.READBELL_STRIPE_PAYMENT_LINK_ID ?? '', live: mode === 'live',
+    }, new D1BillingStore(env.DB)) : undefined;
     const app = createApp({
       storage,
       baseUrl: env.PUBLIC_BASE_URL,
       cronSecret: env.CRON_SECRET,
-      hosted: { registrationToken: env.READBELL_REGISTRATION_TOKEN, publicPolicy: managedPolicy(env, storage) },
+      hosted: { registrationToken: env.READBELL_REGISTRATION_TOKEN, publicPolicy: managedPolicy(env, storage), billing },
     });
     return app.fetch(request, env, ctx);
   },
@@ -45,7 +57,7 @@ export default {
     env: Env,
     ctx: ExecutionContext
   ): Promise<void> {
-    const storage = new D1Adapter(env.DB, true);
+    const storage = new D1Adapter(env.DB, true, env.READBELL_STRIPE_MODE === 'test');
     ctx.waitUntil(
       (async () => {
         const now = Date.now();

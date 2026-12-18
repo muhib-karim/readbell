@@ -30,7 +30,7 @@ namespace_id = "826351709"
 enabled = false
 
 [vars]
-APP_NAME = "Readbell"
+APP_NAME = "readBell"
 READBELL_PUBLIC_SIGNUP = "true"
 # Optional: set PUBLIC_BASE_URL to your custom domain or workers.dev URL
 # PUBLIC_BASE_URL = "https://readbell.<your-subdomain>.workers.dev"

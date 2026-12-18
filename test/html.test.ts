@@ -31,6 +31,8 @@ describe('instrumentEmail', () => {
     expect(result.trackedHtml).toContain(
       '<img src="https://track.example.org/p/em_123.gif"'
     );
+    expect(result.trackedHtml).toContain('style="width:1px;height:1px;border:0;opacity:0;"');
+    expect(result.trackedHtml).not.toContain('display:none');
     expect(result.trackedHtml.endsWith('</body></html>')).toBe(true);
   });
 

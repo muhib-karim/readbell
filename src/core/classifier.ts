@@ -18,7 +18,7 @@ export interface ClassifyResult {
 }
 
 const SECURITY_SCANNER_RE =
-  /(safelinks|atp|microsoft office|outlook-ios-android|proofpoint|barracuda|mimecast|symantec|forcepoint|ironport|messagelabs|slackbot|discordbot|twitterbot|facebookexternalhit|linkedinbot|whatsapp|telegrambot|curl\/|wget\/|python-requests|python-urllib|go-http-client|headlesschrome|phantomjs|ahrefsbot|semrushbot|googlebot|bingbot|\bbot\b|\bspider\b|\bcrawler\b|linkpreview|urlpreview|scanner|prefetch)/i;
+  /(safelinks|atp|microsoft office|proofpoint|barracuda|mimecast|symantec|forcepoint|ironport|messagelabs|slackbot|discordbot|twitterbot|facebookexternalhit|linkedinbot|whatsapp|telegrambot|curl\/|wget\/|python-requests|python-urllib|go-http-client|headlesschrome|phantomjs|ahrefsbot|semrushbot|googlebot|bingbot|\bbot\b|\bspider\b|\bcrawler\b|linkpreview|urlpreview|scanner|prefetch)/i;
 
 const APPLE_MPP_EXPLICIT_RE = /(appleimageproxy|apple-mail-proxy)/i;
 

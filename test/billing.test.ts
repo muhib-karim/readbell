@@ -1,0 +1,152 @@
+import {DatabaseSync, type SQLInputValue} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import type {D1Database} from '@cloudflare/workers-types';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createApp} from '../src/app.js';
+import {createStripeBilling, verifyStripeSignature} from '../src/core/stripe-billing.js';
+import {hmacSha256Hex, sha256Hex} from '../src/core/crypto.js';
+import {createHostedPublicPolicy} from '../src/core/hosted.js';
+import {D1BillingStore} from '../src/db/billing.js';
+import {D1Adapter} from '../src/db/d1.js';
+
+const fixture = {
+  apiKey:['rk','test',randomBytes(24).toString('hex')].join('_'),
+  webhookSecret:['whsec',randomBytes(24).toString('hex')].join('_'),
+  priceId:'price_fixture_readbell', paymentLinkId:'plink_fixture_readbell', live:false,
+};
+const paid = 'cs_test_fixtureCheckout123456789';
+const customer = 'cus_fixture';
+const subscription = 'sub_fixture';
+const keyA = 'rb_live_'+'a'.repeat(64);
+const keyB = 'rb_live_'+'b'.repeat(64);
+const date = Date.now();
+const enc = new TextEncoder();
+
+function bindD1(db: DatabaseSync): D1Database {
+  function method(sql: string, params: SQLInputValue[] = []) {
+    const stmt = db.prepare(sql);
+    return {
+      bind: (...more: SQLInputValue[]) => method(sql, more),
+      run: () => ({success:true,meta:{changes:Number(stmt.run(...params).changes)}}),
+      first: () => stmt.get(...params) ?? null,
+      all: () => ({success:true, results:stmt.all(...params)}),
+    };
+  }
+  return {prepare:method,batch:async (list: {run:()=>unknown}[])=>{
+    db.exec('BEGIN');
+    try { const results=list.map(row=>row.run()); db.exec('COMMIT'); return results; }
+    catch(e){db.exec('ROLLBACK');throw e;}
+  }} as unknown as D1Database;
+}
+
+async function signed(body: string, time = date) {
+  const timestamp = Math.floor(time/1000);
+  const sig = await hmacSha256Hex(fixture.webhookSecret, `${timestamp}.${body}`);
+  return `t=${timestamp},v1=${sig}`;
+}
+
+describe('hosted Stripe subscription fulfillment', () => {
+  let db:DatabaseSync; let now:number; let billingStore:D1BillingStore; let adapter:D1Adapter;
+  let currentStatus:string; let failedInvoice:boolean; let itemPrice:string; let checkoutPaid:boolean; let paymentLink:string;
+  const price = () => ({id:itemPrice,currency:'usd',unit_amount:500,recurring:{interval:'month',interval_count:1}});
+  const items = () => ({has_more:false,data:[{quantity:1,price:price()}]});
+  const current = () => ({id:subscription,customer,status:currentStatus,livemode:false,created:Math.floor(date/1000),items:items(),
+    latest_invoice:{status:failedInvoice?'open':'paid',paid:!failedInvoice,attempt_count:1}});
+  const provider = vi.fn(async (input: RequestInfo | URL) => {
+    const url=new URL(String(input)); expect(url.origin).toBe('https://api.stripe.com');
+    if (url.pathname===`/v1/checkout/sessions/${paid}`) return Response.json({id:paid,payment_link:paymentLink,livemode:false,
+      mode:'subscription',currency:'usd',amount_subtotal:500,line_items:items(),status:'complete',payment_status:checkoutPaid?'paid':'unpaid',
+      created:Math.floor(date/1000),subscription:current(),customer});
+    if (url.pathname===`/v1/subscriptions/${subscription}`) return Response.json(current());
+    return new Response(null,{status:404});
+  });
+  const client = () => createStripeBilling(fixture,billingStore,{fetcher:provider,now:()=>now})!;
+  const claim = (key = keyA) => new Request('https://readbell.example.test/v1/billing/claim',{method:'POST',body:JSON.stringify({session_id:paid,api_key:key})});
+  async function webhook(type:string,id:string,data:Record<string,unknown>) {
+    const body=JSON.stringify({type,id,livemode:false,data:{object:data}});
+    return new Request('https://readbell.example.test/v1/webhooks/stripe',{method:'POST',headers:{'Stripe-Signature':await signed(body,now)},body});
+  }
+  beforeEach(()=>{
+    now=date; currentStatus='active'; failedInvoice=false; itemPrice=fixture.priceId; paymentLink=fixture.paymentLinkId; checkoutPaid=true; provider.mockClear();
+    db=new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys=ON');
+    for (const path of ['0001_init.sql','0002_hosted_controls.sql','0003_pro_billing.sql']) db.exec(readFileSync(new URL(`../migrations/${path}`,import.meta.url),'utf8'));
+    const d1=bindD1(db); billingStore=new D1BillingStore(d1); adapter=new D1Adapter(d1,true,true);
+  });
+  afterEach(()=>db.close());
+
+  it('verifies the exact signed bytes, rejects changed bytes, replay timestamps and missing signatures', async()=>{
+    const payload=JSON.stringify({message:'synthetic ü'});
+    const signature=await signed(payload);
+    await expect(verifyStripeSignature(enc.encode(payload),signature,fixture.webhookSecret,date)).resolves.toBeUndefined();
+    for (const [raw,header,clock] of [[payload+' ',signature,date],[payload,signature,date+301_000],[payload,undefined,date]] as const)
+      await expect(verifyStripeSignature(enc.encode(raw),header,fixture.webhookSecret,clock)).rejects.toMatchObject({status:400});
+    const app=createApp({storage:adapter,hosted:{billing:client()}});
+    expect((await app.request('/v1/webhooks/stripe',{method:'POST',body:'{}'})).status).toBe(400);
+    const signedRequest=await webhook('checkout.session.completed','evt_via_app',{id:paid});
+    expect((await app.request(signedRequest)).status).toBe(200);
+    expect(await billingStore.hasEvent('evt_via_app')).toBe(true);
+  });
+
+  it('processes signed events idempotently and activates only once with a browser-owned key', async()=>{
+    const billing=client();
+    await billing.webhook(await webhook('checkout.session.completed','evt_completed',{id:paid}));
+    await billing.webhook(await webhook('checkout.session.completed','evt_completed',{id:paid}));
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM accounts').get()?.n).toBe(0);
+    const first=await billing.claim(claim());
+    expect(first.plan).toBe('pro');
+    expect(await billing.claim(claim())).toEqual(first);
+    await expect(billing.claim(claim(keyB))).rejects.toMatchObject({code:'checkout_already_claimed'});
+    expect(db.prepare('SELECT COUNT(*) AS n FROM accounts').get()?.n).toBe(1);
+    const claimRow=db.prepare('SELECT * FROM pro_checkout_claims').get();
+    expect(JSON.stringify(claimRow)).not.toContain(paid);
+    expect(JSON.stringify(claimRow)).not.toContain(keyA);
+    expect(await adapter.getHostedPlan(first.account_id)).toBe('pro');
+    const live = new D1Adapter(bindD1(db), true);
+    expect(await live.getHostedPlan(first.account_id)).toBe('free');
+    expect(await live.getAccountByKeyHash(await sha256Hex(keyA))).toBeNull();
+  });
+
+  it('refuses wrong product, foreign Payment Link, unpaid checkout and expired claims',async()=>{
+    const billing=client();
+    itemPrice='price_wrong';
+    await expect(billing.claim(claim())).rejects.toMatchObject({status:409});
+    itemPrice=fixture.priceId; paymentLink='plink_other';
+    await expect(billing.claim(claim())).rejects.toMatchObject({status:409});
+    paymentLink=fixture.paymentLinkId; checkoutPaid=false;
+    await expect(billing.claim(claim())).rejects.toMatchObject({status:409});
+    checkoutPaid=true;now+=24*3600_000+3000;
+    await expect(billing.claim(claim())).rejects.toMatchObject({status:409});
+    expect(db.prepare('SELECT COUNT(*) AS n FROM accounts').get()?.n).toBe(0);
+  });
+
+  it('downgrades on current payment failure, restores after payment and downgrades on cancellation',async()=>{
+    const billing=client(); const {account_id:id}=await billing.claim(claim());
+    failedInvoice=true;now+=1000;
+    await billing.webhook(await webhook('invoice.payment_failed','evt_failed',{parent:{subscription_details:{subscription}}}));
+    expect(await adapter.getHostedPlan(id)).toBe('free');
+    failedInvoice=false;now+=1000;
+    await billing.webhook(await webhook('invoice.paid','evt_recovered',{subscription}));
+    expect(await adapter.getHostedPlan(id)).toBe('pro');
+    currentStatus='canceled';now+=1000;
+    await billing.webhook(await webhook('customer.subscription.deleted','evt_canceled',{id:subscription}));
+    expect(await adapter.getHostedPlan(id)).toBe('free');
+    await expect(billing.claim(claim())).rejects.toMatchObject({status:409});
+  });
+
+  it('applies the current stored plan to quotas without resetting the account counter', async()=>{
+    const billing=client(); const {account_id:id}=await billing.claim(claim());
+    const policy=createHostedPublicPolicy({storage:adapter,planFor:x=>adapter.getHostedPlan(x)});
+    for(let i=0;i<25;i++) { expect(await policy.reserve('track',id)).toBe(true); }
+    expect(await policy.reserve('track','free-fixture')).toBe(true);
+    for(let i=0;i<23;i++) { expect(await policy.reserve('track','free-fixture')).toBe(true); }
+    expect(await policy.reserve('track','free-fixture')).toBe(false);
+    for(let i=0;i<13;i++) { expect(await policy.reserve('event',id)).toBe(true); }
+    for(let i=0;i<12;i++) { expect(await policy.reserve('event','free-fixture')).toBe(true); }
+    expect(await policy.reserve('event','free-fixture')).toBe(false);
+    currentStatus='unpaid';now+=1000;
+    await billing.webhook(await webhook('customer.subscription.updated','evt_unpaid',{id:subscription}));
+    expect(await policy.reserve('track',id)).toBe(false);
+  });
+});
