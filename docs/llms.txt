@@ -1,10 +1,10 @@
 # readBell
 
-> Online email engagement signals, click tracking, bot/Apple MPP noise filtering, email & push notifications, and Live Console for AI agents over MCP and REST. readBell works with Gmail, Spark, Yahoo, Proton, Outlook, Composio, and SMTP and never sends email on your behalf.
+> Online email engagement signals, click tracking, bot/Apple MPP noise filtering, channel notifications, and Live Console for AI agents over MCP and REST. readBell works with Gmail, Spark, Yahoo, Proton, Outlook, Composio, and SMTP and never sends email on your behalf.
 
 ## Hosted setup (v0.2.1)
 
-- [Live Browser Console](https://readbell.muhibkarim.me/app): connect your API key, wrap emails, enable Browser Push, and configure email/ntfy/Slack/Discord/Telegram/webhook alerts.
+- [Live Browser Console](https://readbell.muhibkarim.me/app): connect your API key, wrap emails, enable open-tab browser notifications, and configure ntfy/Slack/Discord/Telegram/webhook alerts.
 - [Hosted quickstart](https://readbell.muhibkarim.me/llms.txt): register once, wrap an authorized outgoing email, configure alerts, and check signals.
 - [Hosted agent skill](https://readbell.muhibkarim.me/SKILL.md): complete tool schemas, pixel modes, and REST/MCP examples.
 - [Remote MCP endpoint](https://readbell.muhibkarim.me/mcp): Streamable HTTP (8 tools: `readbell_register`, `readbell_wrap_email`, `readbell_list_emails`, `readbell_get_email_status`, `readbell_list_events`, `readbell_configure_alerts`, `readbell_mark_replied`, `readbell_mute_email`).
@@ -12,7 +12,7 @@
 
 1. Register once with `readbell_register` or `POST /v1/register` (`Content-Type: application/json`). Save the returned key privately.
 2. Wrap authorized mail with `readbell_wrap_email` or `POST /v1/track`. Default `pixel_mode: "clean"` embeds an anti-heuristic 2x2 transparent PNG (`/a/<id>.png`), `"signature_badge"` embeds a visible 16x16 Spark-resilient footer icon (`/a/b_<id>.png`), and `"classic"` embeds a 1x1 GIF (`/p/<id>.gif`). Safe public HTTPS links are tracked when `track_clicks: true`, and `self_open_window_seconds` defaults to `5`. Send `tracked_html` as HTML (`is_html: true`) through your existing provider.
-3. Configure alerts via `readbell_configure_alerts`, `POST /v1/alerts`, or [the Console](https://readbell.muhibkarim.me/app) (`email` with double opt-in — requires outbound email transport `SMTP_*` / `EMAIL_*` when self-hosting; `ntfy`, `slack`, `discord`, `telegram`, live-verified `webhook`, and Browser Push work out of the box).
+3. Configure alerts via `readbell_configure_alerts`, `POST /v1/alerts`, or [the Console](https://readbell.muhibkarim.me/app) (`ntfy`, `slack`, `discord`, `telegram`, and verified `webhook`). The hosted Console polls and can notify while its tab stays open. Email alerts require a configured self-hosted email transport and are unavailable on the public hosted service.
 4. List tracked emails with `readbell_list_emails` (`GET /v1/emails`), poll signals with `readbell_list_events` (`GET /v1/events`), and inspect `engagement_state` via `readbell_get_email_status` (`GET /v1/emails/<email_id>`). Mark replies with `readbell_mark_replied` and mute threads with `readbell_mute_email`.
 
 Open signals depend on remote image loading and are probabilistic estimates — `no_signal_yet` never guarantees unread, and `human_likely` is not proof of reading. Tracked email and event records expire after 30 days; inactive free accounts expire after 90 days (active Pro accounts do not expire).

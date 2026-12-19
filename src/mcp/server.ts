@@ -280,6 +280,7 @@ export function createMcpHandlers(options: {
   resolveBaseUrl: (c: Context) => string;
   hosted: boolean;
   publicHosted: boolean;
+  emailAlerts: boolean;
   requireRegistration: (c: Context) => Promise<void>;
   track: (c: Context, account: AccountRecord, input: unknown) => ReturnType<typeof wrapEmail>;
   addAlert: (c: Context, account: AccountRecord, input: unknown) => Promise<ReturnType<typeof serializeAlertTarget>>;
@@ -290,6 +291,7 @@ export function createMcpHandlers(options: {
     resolveBaseUrl,
     hosted,
     publicHosted,
+    emailAlerts,
     requireRegistration,
     track,
     addAlert,
@@ -311,7 +313,7 @@ export function createMcpHandlers(options: {
           return {
             ...tool,
             description: publicHosted
-              ? 'Add, list, test, or delete notifications for your hosted account (email with double opt-in, ntfy, Slack, Discord, Telegram, or live-verified webhooks).'
+              ? `Add, list, test, or delete hosted notifications (ntfy, Slack, Discord, Telegram, and verified webhooks). ${emailAlerts ? 'Email alerts require double opt-in.' : 'Email alerts are unavailable on this instance.'}`
               : 'List or remove previous configuration; outbound alerts are disabled in this preview.',
           };
         }
@@ -378,7 +380,7 @@ export function createMcpHandlers(options: {
             version: '0.2.1',
           },
           instructions: publicHosted
-            ? 'readBell hosted: bounded signup, self-serve email/push/verified-webhook alerts, and live console at /app. Authenticate all non-register MCP tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).'
+            ? `readBell hosted: bounded signup, channel alerts via ntfy, Slack, Discord, Telegram, and verified webhooks. ${emailAlerts ? 'Email alerts require double opt-in.' : 'Email alerts are unavailable on this instance.'} The /app Console polls and can notify while its tab stays open. Authenticate all non-register MCP tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).`
             : hosted
               ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Authenticate tracking tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).'
               : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP (always with is_html: true).',

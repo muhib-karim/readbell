@@ -571,7 +571,7 @@ export function createApp(options: CreateAppOptions) {
       service_id: 'readbell',
       version: '0.2.1',
       description:
-        'Email-agnostic engagement tracking, bot/MPP filtering, multi-channel push & email alerts, and live console for AI agents.',
+        'Email-agnostic engagement tracking, bot/MPP filtering, channel alerts, and a browser console for AI agents. Check capabilities for email delivery and streaming.',
       llms_txt: `${baseUrl}/llms.txt`,
       skill_md: `${baseUrl}/SKILL.md`,
       mcp: `${baseUrl}/mcp`,
@@ -1439,6 +1439,7 @@ export function createApp(options: CreateAppOptions) {
     resolveBaseUrl,
     hosted: Boolean(hosted),
     publicHosted: Boolean(publicPolicy),
+    emailAlerts: capabilities.email_alerts,
     requireRegistration,
     track,
     addAlert,

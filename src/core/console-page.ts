@@ -74,7 +74,7 @@ export const consolePageHtml = `<!doctype html>
     <div class="topbar-meta">
       <span id="plan-badge" class="pill">Signed out</span>
       <span id="stream-badge" class="pill" hidden>Live idle</span>
-      <button id="btn-push" type="button" class="btn-secondary btn-sm" hidden>Enable Browser Push</button>
+      <button id="btn-push" title="Notifications require permission and this Console tab to stay open" type="button" class="btn-secondary btn-sm" hidden>Enable Tab Notifications</button>
       <button id="btn-refresh" type="button" class="btn-secondary btn-sm" hidden>Refresh</button>
       <button id="btn-logout" type="button" class="btn-secondary btn-sm" hidden>Disconnect</button>
     </div>
@@ -82,7 +82,7 @@ export const consolePageHtml = `<!doctype html>
 
   <section id="auth-panel" class="card">
     <h1>Connect your readBell account</h1>
-    <p>Configure instant email, ntfy, Slack, Discord, Telegram, or verified webhook notifications and monitor live opens and clicks.</p>
+    <p>Monitor opens and clicks and configure the notification channels supported by this instance.</p>
     <div class="grid">
       <form id="form-connect">
         <h2>Use an existing API key</h2>
@@ -638,13 +638,13 @@ export const consoleScript = String.raw`(() => {
       $('btn-push').hidden = false;
       if (Notification.permission === 'granted') {
         pushEnabled = true;
-        $('btn-push').textContent = 'Browser Push On';
+        $('btn-push').textContent = 'Tab Notifications On';
       } else if (Notification.permission === 'denied') {
         pushEnabled = false;
-        $('btn-push').textContent = 'Push Blocked by Browser';
+        $('btn-push').textContent = 'Notifications Blocked by Browser';
       } else {
         pushEnabled = false;
-        $('btn-push').textContent = 'Enable Browser Push';
+        $('btn-push').textContent = 'Enable Tab Notifications';
       }
     }
     await refreshAll();
@@ -678,7 +678,7 @@ export const consoleScript = String.raw`(() => {
     $('btn-refresh').hidden = true;
     $('btn-logout').hidden = true;
     $('btn-push').hidden = true;
-    $('btn-push').textContent = 'Enable Browser Push';
+    $('btn-push').textContent = 'Enable Tab Notifications';
     $('stream-badge').hidden = true;
     $('plan-badge').textContent = 'Signed out';
     $('plan-badge').className = 'pill';
@@ -752,7 +752,7 @@ export const consoleScript = String.raw`(() => {
     if (!('Notification' in window)) return;
     const perm = await Notification.requestPermission();
     pushEnabled = perm === 'granted';
-    $('btn-push').textContent = pushEnabled ? 'Browser Push On' : 'Push Blocked by Browser';
+    $('btn-push').textContent = pushEnabled ? 'Tab Notifications On' : 'Notifications Blocked by Browser';
   });
 
   $('alert-channel').addEventListener('change', updateAlertChannelUI);

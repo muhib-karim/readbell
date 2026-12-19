@@ -5,6 +5,8 @@ const files = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/sitemap.xml': ['sitemap.xml', 'application/xml; charset=utf-8'],
+  '/robots.txt': ['robots.txt', 'text/plain; charset=utf-8'],
   '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'],
   '/assets/architecture-poster.svg': ['assets/architecture-poster.svg', 'image/svg+xml'],
   '/assets/console-showcase.svg': ['assets/console-showcase.svg', 'image/svg+xml'],

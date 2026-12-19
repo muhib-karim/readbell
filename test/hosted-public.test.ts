@@ -60,6 +60,19 @@ describe('bounded public hosting', () => {
     return (await r.json()) as { account_id: string; api_key: string };
   };
 
+  it('describes hosted MCP notifications without promising email delivery or background push', async () => {
+    const app = makeApp();
+    const init = await call(app, '/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+    const { result } = await init.json() as { result: { instructions: string } };
+    expect(result.instructions).toContain('Email alerts are unavailable on this instance.');
+    expect(result.instructions).toContain('while its tab stays open');
+    const list = await call(app, '/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const body = await list.json() as { result: { tools: Array<{ name: string; description: string }> } };
+    expect(body.result.tools).toHaveLength(8);
+    expect(body.result.tools.find((tool) => tool.name === 'readbell_configure_alerts')?.description)
+      .toContain('Email alerts are unavailable on this instance.');
+  });
+
   it('fails closed when the edge binding is absent and denies signup above the global cap', async () => {
     const unconfigured = makeApp(mode({ limiter: undefined }));
     expect((await call(unconfigured, '/v1/register', {})).status).toBe(429);
