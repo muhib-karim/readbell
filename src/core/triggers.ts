@@ -18,7 +18,7 @@ import type { EmailTransport } from './email-transport.js';
 
 const SILENCE_REOPEN_MS = 24 * 60 * 60 * 1000;
 const HOT_INTEREST_WINDOW_MS = 30 * 60 * 1000;
-const CLICK_BURST_WINDOW_MS = 5 * 1000;
+const CLICK_BURST_WINDOW_MS = 15 * 1000;
 
 export interface HitContext {
   userAgent?: string | null;
@@ -84,6 +84,23 @@ function buildAlertPayload(
   };
 }
 
+function eventSpecificReason(
+  event: EventRecord,
+  fallbackReason: string
+): string {
+  if (event.metadata_json) {
+    try {
+      const meta = JSON.parse(event.metadata_json) as { reason?: unknown };
+      if (typeof meta.reason === 'string' && meta.reason.length > 0) {
+        return meta.reason;
+      }
+    } catch {
+      /* Ignore malformed metadata JSON. */
+    }
+  }
+  return fallbackReason;
+}
+
 async function dispatchTargetsWithControls(
   storage: StorageAdapter,
   email: EmailRecord,
@@ -101,18 +118,21 @@ async function dispatchTargetsWithControls(
 
     if (
       payload.event === 'email.opened' &&
-      email.last_alerted_at !== null &&
+      target.last_delivered_at !== null &&
       target.cooldown_minutes > 0 &&
-      nowMs - email.last_alerted_at < target.cooldown_minutes * 60_000
+      nowMs - target.last_delivered_at < target.cooldown_minutes * 60_000
     ) {
       return;
     }
 
     const res = await dispatchAlert(target, payload, dispatchCtx);
     if (res.skipped) return;
-    anyDispatched = true;
 
     if (res.ok) {
+      anyDispatched = true;
+      target.consecutive_failures = 0;
+      target.last_error = null;
+      target.last_delivered_at = nowMs;
       await storage
         .updateAlertTargetHealth(target.id, {
           consecutive_failures: 0,
@@ -129,6 +149,9 @@ async function dispatchTargetsWithControls(
       const errText = (
         res.error ?? (res.status ? `HTTP ${res.status}` : 'delivery failed')
       ).slice(0, 240);
+      target.consecutive_failures = nextFailures;
+      if (shouldDisable) target.enabled = 0;
+      target.last_error = errText;
       await storage
         .updateAlertTargetHealth(target.id, {
           consecutive_failures: nextFailures,
@@ -162,21 +185,25 @@ export async function recordOpenAndEvaluateTriggers(
     headers: ctx.headers,
     nowMs,
     emailCreatedAtMs: email.created_at,
-    selfOpenWindowSec: ctx.selfOpenWindowSec,
+    selfOpenWindowMs:
+      ctx.selfOpenWindowSec !== undefined
+        ? ctx.selfOpenWindowSec * 1000
+        : (email.self_open_window_sec ?? 5) * 1000,
     prevHumanOpenAtMs: email.last_human_open_at,
   });
 
   const isHuman = classified.classification === 'human_likely';
+  const isProxyPrefetch =
+    classified.classification === 'apple_mpp_prefetch' ||
+    classified.classification === 'privacy_proxy_prefetch';
   const prevLastHumanOpenAt = email.last_human_open_at;
-  const nextTotalOpenCount = email.total_open_count + 1;
-  const nextHumanOpenCount = isHuman
-    ? email.human_open_count + 1
-    : email.human_open_count;
-  const nextFirstHumanOpenAt =
-    isHuman && email.first_human_open_at === null
-      ? nowMs
-      : email.first_human_open_at;
-  const nextLastHumanOpenAt = isHuman ? nowMs : email.last_human_open_at;
+
+  const updatedEmail =
+    (await storage.recordEmailOpenCounters(email.id, {
+      isHuman,
+      isProxyPrefetch,
+      nowMs,
+    })) ?? email;
 
   const baseEvent: EventRecord = {
     id: randomId('evt'),
@@ -200,13 +227,14 @@ export async function recordOpenAndEvaluateTriggers(
   await storage.createEvent(baseEvent);
 
   const createdEvents: EventRecord[] = [baseEvent];
-  let hotInterestNotified = email.hot_interest_notified;
 
   if (isHuman) {
     if (
       prevLastHumanOpenAt !== null &&
       nowMs - prevLastHumanOpenAt >= SILENCE_REOPEN_MS
     ) {
+      const silenceMs = nowMs - prevLastHumanOpenAt;
+      const silenceHours = Math.floor(silenceMs / 3_600_000);
       const reopenedEvent: EventRecord = {
         id: randomId('evt'),
         email_id: email.id,
@@ -221,7 +249,8 @@ export async function recordOpenAndEvaluateTriggers(
         target_url: null,
         metadata_json: JSON.stringify({
           via: classified.via,
-          silence_ms: nowMs - prevLastHumanOpenAt,
+          silence_ms: silenceMs,
+          reason: `Recipient re-opened email after ${silenceHours}h of silence`,
         }),
         created_at: nowMs,
       };
@@ -229,13 +258,12 @@ export async function recordOpenAndEvaluateTriggers(
       await storage.createEvent(reopenedEvent);
     }
 
-    if (!hotInterestNotified) {
+    if (!email.hot_interest_notified) {
       const recentHumanOpens = await storage.countRecentHumanOpens(
         email.id,
         nowMs - HOT_INTEREST_WINDOW_MS
       );
-      if (recentHumanOpens >= 3) {
-        hotInterestNotified = 1;
+      if (recentHumanOpens >= 3 && (await storage.claimHotInterest(email.id))) {
         const hotEvent: EventRecord = {
           id: randomId('evt'),
           email_id: email.id,
@@ -251,6 +279,7 @@ export async function recordOpenAndEvaluateTriggers(
           metadata_json: JSON.stringify({
             via: classified.via,
             recent_opens_30m: recentHumanOpens,
+            reason: `High engagement: ${recentHumanOpens} likely human opens within 30 minutes`,
           }),
           created_at: nowMs,
         };
@@ -260,32 +289,24 @@ export async function recordOpenAndEvaluateTriggers(
     }
   }
 
-  await storage.updateEmailStats(email.id, {
-    first_human_open_at: nextFirstHumanOpenAt,
-    last_human_open_at: nextLastHumanOpenAt,
-    human_open_count: nextHumanOpenCount,
-    total_open_count: nextTotalOpenCount,
-    hot_interest_notified: hotInterestNotified,
-  });
-
   const targets = await storage.listAlertTargets(email.account_id);
   const dispatchCtx = toDispatchContext(fetcherOrOptions, nowMs);
   let alerted = false;
   for (const ev of createdEvents) {
     const payload = buildAlertPayload(
-      email,
+      updatedEmail,
       ev,
       classified.via,
-      classified.reason,
+      eventSpecificReason(ev, classified.reason),
       {
-        human_open_count: nextHumanOpenCount,
-        total_open_count: nextTotalOpenCount,
-        click_count: email.click_count,
+        human_open_count: updatedEmail.human_open_count,
+        total_open_count: updatedEmail.total_open_count,
+        click_count: updatedEmail.human_click_count ?? 0,
       }
     );
     const didDispatch = await dispatchTargetsWithControls(
       storage,
-      email,
+      updatedEmail,
       targets,
       payload,
       nowMs,
@@ -331,18 +352,22 @@ export async function recordClickAndEvaluateTriggers(
     headers: ctx.headers,
     nowMs,
     emailCreatedAtMs: email.created_at,
-    selfOpenWindowSec: ctx.selfOpenWindowSec,
+    selfOpenWindowMs:
+      ctx.selfOpenWindowSec !== undefined
+        ? ctx.selfOpenWindowSec * 1000
+        : (email.self_open_window_sec ?? 5) * 1000,
     prevHumanOpenAtMs: email.last_human_open_at,
     recentDistinctLinksSameIp,
   });
 
   const isHuman = classified.classification === 'human_likely';
-  await storage.incrementLinkClickCount(link.id);
+  const method = (ctx.method ?? 'GET').toUpperCase();
+  if (method !== 'HEAD' && classified.classification !== 'security_scanner') {
+    await storage.incrementLinkClickCount(link.id);
+  }
 
-  const nextClickCount = email.click_count + 1;
-  const nextHumanClickCount = isHuman
-    ? email.human_click_count + 1
-    : email.human_click_count;
+  const updatedEmail =
+    (await storage.recordEmailClickCounters(email.id, { isHuman })) ?? email;
 
   const clickEvent: EventRecord = {
     id: randomId('evt'),
@@ -366,10 +391,8 @@ export async function recordClickAndEvaluateTriggers(
 
   await storage.createEvent(clickEvent);
   const createdEvents: EventRecord[] = [clickEvent];
-  let hotInterestNotified = email.hot_interest_notified;
 
-  if (isHuman && !hotInterestNotified) {
-    hotInterestNotified = 1;
+  if (isHuman && !email.hot_interest_notified && (await storage.claimHotInterest(email.id))) {
     const hotEvent: EventRecord = {
       id: randomId('evt'),
       email_id: email.id,
@@ -392,30 +415,24 @@ export async function recordClickAndEvaluateTriggers(
     await storage.createEvent(hotEvent);
   }
 
-  await storage.updateEmailStats(email.id, {
-    human_click_count: nextHumanClickCount,
-    click_count: nextClickCount,
-    hot_interest_notified: hotInterestNotified,
-  });
-
   const targets = await storage.listAlertTargets(email.account_id);
   const dispatchCtx = toDispatchContext(fetcherOrOptions, nowMs);
   let alerted = false;
   for (const ev of createdEvents) {
     const payload = buildAlertPayload(
-      email,
+      updatedEmail,
       ev,
       classified.via,
-      classified.reason,
+      eventSpecificReason(ev, classified.reason),
       {
-        human_open_count: email.human_open_count,
-        total_open_count: email.total_open_count,
-        click_count: nextClickCount,
+        human_open_count: updatedEmail.human_open_count,
+        total_open_count: updatedEmail.total_open_count,
+        click_count: updatedEmail.human_click_count ?? 0,
       }
     );
     const didDispatch = await dispatchTargetsWithControls(
       storage,
-      email,
+      updatedEmail,
       targets,
       payload,
       nowMs,
@@ -446,9 +463,8 @@ export async function processUnopenedTimeouts(
   const dispatchCtx = toDispatchContext(fetcherOrOptions, nowMs);
 
   for (const email of filtered) {
-    await storage.updateEmailStats(email.id, {
-      unopened_timeout_notified: 1,
-    });
+    const claimed = await storage.claimUnopenedTimeout(email.id);
+    if (!claimed) continue;
 
     const timeoutEvent: EventRecord = {
       id: randomId('evt'),
@@ -488,7 +504,7 @@ export async function processUnopenedTimeouts(
       provider_hint: email.provider_hint,
       human_open_count: email.human_open_count,
       total_open_count: email.total_open_count,
-      click_count: email.click_count,
+      click_count: email.human_click_count ?? 0,
       target_url: null,
     };
 

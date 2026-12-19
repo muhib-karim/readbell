@@ -25,8 +25,14 @@ export const ALLOWED_EVENTS: readonly EventType[] = [
   'email.unopened_timeout',
 ];
 
+const optionalTrimmedString = (minLen: number, maxLen: number) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().min(minLen).max(maxLen).optional()
+  );
+
 export const RegisterSchema = z.object({
-  label: z.string().trim().min(1).max(120).optional(),
+  label: optionalTrimmedString(1, 120),
 });
 
 export const WrapEmailSchema = z
@@ -41,9 +47,10 @@ export const WrapEmailSchema = z
       .enum(['clean', 'signature_badge', 'classic'])
       .optional()
       .default('clean'),
-    badge_text: z.string().trim().min(1).max(60).optional(),
+    badge_text: optionalTrimmedString(1, 60),
     privacy_mode: z.boolean().optional().default(false),
     unopened_timeout_hours: z.number().int().min(0).max(720).optional().default(72),
+    self_open_window_seconds: z.number().int().min(0).max(300).optional().default(5),
   })
   .refine(
     (d) =>
@@ -55,7 +62,7 @@ export const WrapEmailSchema = z
 export const CreateAlertSchema = z.object({
   channel: z.enum(['email', 'webhook', 'telegram', 'ntfy', 'discord', 'slack']),
   destination: z.string().trim().min(1).max(1000),
-  secret: z.string().trim().min(1).max(256).optional(),
+  secret: optionalTrimmedString(1, 256),
   human_only: z.boolean().optional().default(true),
   cooldown_minutes: z.number().int().min(0).max(1440).optional().default(15),
   events: z
@@ -152,6 +159,7 @@ export async function wrapEmail(
   pixel_mode: string;
   tracked_html: string;
   tracked_links: TrackedLinkSummary[];
+  skipped_links: number;
   unopened_timeout_hours: number;
   created_at: string;
 }> {
@@ -185,6 +193,7 @@ export async function wrapEmail(
     last_human_open_at: null,
     human_open_count: 0,
     total_open_count: 0,
+    proxy_open_count: 0,
     click_count: 0,
     human_click_count: 0,
     hot_interest_notified: 0,
@@ -193,6 +202,7 @@ export async function wrapEmail(
     muted: 0,
     last_alerted_at: null,
     pixel_mode: parsed.data.pixel_mode,
+    self_open_window_sec: parsed.data.self_open_window_seconds,
   });
 
   const instrumented = await instrumentEmail({
@@ -226,6 +236,7 @@ export async function wrapEmail(
     pixel_mode: instrumented.pixelMode,
     tracked_html: instrumented.trackedHtml,
     tracked_links: instrumented.trackedLinks,
+    skipped_links: instrumented.skippedLinks,
     unopened_timeout_hours: parsed.data.unopened_timeout_hours,
     created_at: new Date(now).toISOString(),
   };
@@ -238,6 +249,7 @@ export function computeEngagementState(
   if (email.replied_at !== null) return 'replied';
   if ((email.human_click_count ?? 0) > 0) return 'clicked';
   if (email.human_open_count > 0) return 'opened_human_likely';
+  if ((email.proxy_open_count ?? 0) > 0) return 'proxied_prefetch_only';
   if (email.total_open_count > 0) {
     if (events && events.length > 0) {
       const hasProxy = events.some(
@@ -279,8 +291,11 @@ export function signalNoteFor(
 export function serializeEmail(e: EmailRecord, events?: EventRecord[]) {
   const engagementState = computeEngagementState(e, events);
   const humanClickCount = e.human_click_count ?? 0;
+  const proxyOpenCount = e.proxy_open_count ?? 0;
   const imageTrackingLikelyBlocked =
-    e.human_open_count === 0 && (e.replied_at !== null || humanClickCount > 0);
+    e.human_open_count === 0 &&
+    proxyOpenCount === 0 &&
+    (e.replied_at !== null || humanClickCount > 0);
   return {
     email_id: e.id,
     recipient_hint: e.recipient_hint,
@@ -288,6 +303,7 @@ export function serializeEmail(e: EmailRecord, events?: EventRecord[]) {
     provider_hint: e.provider_hint,
     track_clicks: Boolean(e.track_clicks),
     pixel_mode: e.pixel_mode ?? 'clean',
+    self_open_window_sec: e.self_open_window_sec ?? 5,
     unopened_timeout_hours: e.unopened_timeout_hours,
     created_at: new Date(e.created_at).toISOString(),
     first_human_open_at: e.first_human_open_at
@@ -298,6 +314,7 @@ export function serializeEmail(e: EmailRecord, events?: EventRecord[]) {
       : null,
     human_open_count: e.human_open_count,
     total_open_count: e.total_open_count,
+    proxy_open_count: proxyOpenCount,
     click_count: e.click_count,
     human_click_count: humanClickCount,
     hot_interest_notified: Boolean(e.hot_interest_notified),
@@ -346,6 +363,33 @@ function maskDestination(channel: AlertChannel, destination: string): string {
       return `***:${trimmed.slice(lastColon + 1)}`;
     }
     return '***';
+  }
+  if (channel === 'slack') {
+    try {
+      const u = new URL(destination);
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (parts[0] === 'services' && parts.length >= 4) {
+        return `${u.origin}/${parts.slice(0, 3).join('/')}/***`;
+      }
+      if (parts[0] === 'services' && parts.length >= 2) {
+        return `${u.origin}/services/***`;
+      }
+      return `${u.origin}/***`;
+    } catch {
+      return '***';
+    }
+  }
+  if (channel === 'discord') {
+    try {
+      const u = new URL(destination);
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (parts[0] === 'api' && parts[1] === 'webhooks' && parts.length >= 4) {
+        return `${u.origin}/api/webhooks/${parts[2]}/***`;
+      }
+      return `${u.origin}/***`;
+    } catch {
+      return '***';
+    }
   }
   return destination;
 }
@@ -421,6 +465,8 @@ function validateAlertDestination(
   }
 
   // telegram
+  const TELEGRAM_BOT_TOKEN_RE = /^\d+:[A-Za-z0-9_-]{8,}$/;
+  const TELEGRAM_CHAT_ID_RE = /^-?\d+$|^@[a-zA-Z0-9_]{5,}$/;
   const trimmed = destination.trim();
   if (trimmed.startsWith('{')) {
     let parsed: { bot_token?: string; chat_id?: string };
@@ -433,11 +479,16 @@ function validateAlertDestination(
         'Invalid Telegram JSON destination'
       );
     }
-    if (!parsed.bot_token || !parsed.chat_id) {
+    if (
+      typeof parsed.bot_token !== 'string' ||
+      typeof parsed.chat_id !== 'string' ||
+      !TELEGRAM_BOT_TOKEN_RE.test(parsed.bot_token.trim()) ||
+      !TELEGRAM_CHAT_ID_RE.test(parsed.chat_id.trim())
+    ) {
       throw new ServiceError(
         400,
         'invalid_destination',
-        'Telegram JSON destination requires bot_token and chat_id'
+        'Telegram JSON destination requires a valid bot_token and chat_id'
       );
     }
     return trimmed;
@@ -451,7 +502,16 @@ function validateAlertDestination(
       'Telegram destination must be "<bot_token>:<chat_id>"'
     );
   }
-  return trimmed;
+  const botToken = trimmed.slice(0, lastColon).trim();
+  const chatId = trimmed.slice(lastColon + 1).trim();
+  if (!TELEGRAM_BOT_TOKEN_RE.test(botToken) || !TELEGRAM_CHAT_ID_RE.test(chatId)) {
+    throw new ServiceError(
+      400,
+      'invalid_destination',
+      'Telegram destination must contain a valid "<digits>:<token>:<chat_id>"'
+    );
+  }
+  return `${botToken}:${chatId}`;
 }
 
 export async function addAlertTarget(

@@ -151,8 +151,14 @@ describe('readBell notifications, email alerts, assets, and live console', () =>
     });
     expect(sentEmails).toHaveLength(1);
 
-    // 3. Click verification URL -> activates target -> test alert & subsequent open dispatch email
-    const verifyRes = await app.request(verifyMatch![1]!);
+    // 3. GET verification URL renders confirmation page WITHOUT mutating DB; POST activates target
+    const verifyGet = await app.request(verifyMatch![1]!);
+    expect(verifyGet.status).toBe(200);
+    const verifyGetHtml = await verifyGet.text();
+    expect(verifyGetHtml).toContain('<form method="POST"');
+    expect(verifyGetHtml).not.toContain('Email alerts verified');
+
+    const verifyRes = await app.request(verifyMatch![1]!, { method: 'POST' });
     expect(verifyRes.status).toBe(200);
     expect(await verifyRes.text()).toContain('Email alerts verified');
 
@@ -194,12 +200,16 @@ describe('readBell notifications, email alerts, assets, and live console', () =>
     });
     expect(sentEmails.length).toBeGreaterThanOrEqual(4);
 
-    // 6. Click signed 1-click mute link -> suppresses all subsequent alerts for this email
+    // 6. GET signed mute link shows confirmation form WITHOUT mutating; POST mutes email
     const muteMatch = alertMail.text.match(
       /https:\/\/readbell\.example\.dev(\/v1\/emails\/mute\?token=[^\s]+)/
     );
     expect(muteMatch).not.toBeNull();
-    const muteRes = await app.request(muteMatch![1]!);
+    const muteGet = await app.request(muteMatch![1]!);
+    expect(muteGet.status).toBe(200);
+    expect(await muteGet.text()).toContain('<form method="POST"');
+
+    const muteRes = await app.request(muteMatch![1]!, { method: 'POST' });
     expect(muteRes.status).toBe(200);
 
     const countBeforeMutedOpen = sentEmails.length;
@@ -335,5 +345,25 @@ describe('readBell notifications, email alerts, assets, and live console', () =>
 
     // /v1/stream requires Bearer auth
     expect((await app.request('/v1/stream')).status).toBe(401);
+  });
+
+  it('upgrades a legacy v0.1 SQLite database cleanly without crashing on missing columns', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { DatabaseSync } = await import('node:sqlite');
+    const { readFileSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'rb-v01-upgrade-'));
+    try {
+      const dbPath = join(dir, 'readbell.db');
+      const legacy = new DatabaseSync(dbPath);
+      legacy.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+      legacy.close();
+      const upgraded = new SqliteAdapter(dbPath);
+      expect(await upgraded.listEmailsByAccount('acc_missing')).toEqual([]);
+      upgraded.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

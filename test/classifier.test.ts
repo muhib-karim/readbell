@@ -22,12 +22,24 @@ describe('classifyHit', () => {
       kind: 'open',
       userAgent:
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+      headers: { 'accept-language': 'en-US,en;q=0.9' },
       ip: '104.28.12.5',
       nowMs: createdAt + 120_000,
       emailCreatedAtMs: createdAt,
     });
     expect(safariPrivateRelay.classification).toBe('human_likely');
     expect(safariPrivateRelay.device).toBe('mobile');
+
+    // WebKit UA without Accept-Language or Referer from Apple relay IP -> Apple MPP prefetch
+    const webkitMpp = classifyHit({
+      kind: 'open',
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+      ip: '104.28.12.5',
+      nowMs: createdAt + 120_000,
+      emailCreatedAtMs: createdAt,
+    });
+    expect(webkitMpp.classification).toBe('apple_mpp_prefetch');
   });
 
   it('flags AppleImageProxy and iCloud Via headers as apple_mpp_prefetch and Proton proxies as privacy_proxy_prefetch', () => {
@@ -148,26 +160,62 @@ describe('classifyHit', () => {
     expect(realNavClick.via).toBe('browser_navigation');
   });
 
-  it('treats Outlook mobile as a mail client, while Safe Links still matches scanners', () => {
+  it('treats Outlook mobile, Windows Outlook desktop, and Flatpak browsers as human, while Safe Links still matches scanners', () => {
     const input = { nowMs: createdAt + 120_000, emailCreatedAtMs: createdAt };
     expect(classifyHit({ ...input, userAgent: 'Outlook-iOS-Android/1.0' })).toMatchObject({
       classification: 'human_likely',
       device: 'mobile',
     });
     expect(
+      classifyHit({
+        ...input,
+        userAgent:
+          'Microsoft Office/16.0 (Windows NT 10.0; Microsoft Outlook 16.0.17928; Pro)',
+      })
+    ).toMatchObject({
+      classification: 'human_likely',
+      device: 'desktop',
+    });
+    expect(
+      classifyHit({
+        ...input,
+        userAgent:
+          'Mozilla/5.0 (X11; Linux x86_64; Flatpak) AppleWebKit/537.36 Chrome/132.0.0.0 Safari/537.36',
+      }).classification
+    ).toBe('human_likely');
+    expect(
       classifyHit({ ...input, userAgent: 'Outlook-iOS-Android SafeLinks' }).classification
     ).toBe('security_scanner');
   });
 
-  it('flags opens within the 20s self-open grace window as self_open', () => {
+  it('flags opens within the default 5s self-open window, allows disabling via 0, and catches 3rd burst click', () => {
     const res = classifyHit({
       userAgent: chromeUa,
-      nowMs: createdAt + 5_000,
+      nowMs: createdAt + 3_000,
       emailCreatedAtMs: createdAt,
     });
     expect(res.classification).toBe('self_open');
     expect(res.confidence).toBe('low');
     expect(res.device).toBe('desktop');
+
+    const disabled = classifyHit({
+      userAgent: chromeUa,
+      nowMs: createdAt + 1_000,
+      emailCreatedAtMs: createdAt,
+      selfOpenWindowMs: 0,
+    });
+    expect(disabled.classification).toBe('human_likely');
+
+    const thirdBurstClick = classifyHit({
+      kind: 'click',
+      userAgent: chromeUa,
+      headers: { 'accept-language': 'en-US' },
+      nowMs: createdAt + 40_000,
+      emailCreatedAtMs: createdAt,
+      recentDistinctLinksSameIp: 2,
+    });
+    expect(thirdBurstClick.classification).toBe('security_scanner');
+    expect(thirdBurstClick.via).toBe('scanner_burst');
   });
 
   it('recognizes Gmail, Yahoo, and Fastmail image proxies cleanly', () => {

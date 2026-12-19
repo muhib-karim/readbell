@@ -26,14 +26,19 @@ export interface HostedPublicPolicy {
     family: 'api' | 'signup' | 'pixel' | 'webhook'
   ): Promise<boolean>;
   reserve(
-    family: 'signup' | 'track' | 'alert' | 'event' | 'verify_email',
+    family: 'signup' | 'track' | 'alert' | 'event' | 'verify_email' | 'verify_webhook',
     accountOrResource?: string
   ): Promise<boolean>;
   admitAlert(accountId: string, input: unknown): Promise<AdmittedAlertResult>;
   allowClick(accountId: string, destination: URL, plan?: Plan): boolean;
+  allowClickRedirect(accountId: string, destination: URL): boolean;
   maxLinksFor(plan?: Plan): number;
   deliver: FetchLike;
 }
+
+const TELEGRAM_BOT_TOKEN_RE = /^\d+:[A-Za-z0-9_-]{8,}$/;
+const TELEGRAM_CHAT_ID_RE = /^-?\d+$|^@[a-zA-Z0-9_]{5,}$/;
+const MAX_VERIFY_RESPONSE_BYTES = 4096;
 
 const NESTED_SHORTENERS = new Set([
   'bit.ly',
@@ -71,7 +76,10 @@ function isIpLiteralHostname(hostname: string): boolean {
   return false;
 }
 
-function normalizedHttps(raw: unknown): string | null {
+function normalizedHttps(
+  raw: unknown,
+  opts?: { allowSearch?: boolean }
+): string | null {
   if (typeof raw !== 'string' || raw.length > 1000) return null;
   const check = validatePublicUrl(raw, false);
   if (!check.ok) return null;
@@ -82,12 +90,48 @@ function normalizedHttps(raw: unknown): string | null {
     url.username ||
     url.password ||
     url.hash ||
-    url.search ||
+    (!opts?.allowSearch && url.search) ||
     isIpLiteralHostname(url.hostname)
   ) {
     return null;
   }
   return url.href;
+}
+
+async function readResponseTextCapped(
+  res: Response,
+  maxBytes: number
+): Promise<string | null> {
+  if (!res.body) {
+    const text = await res.text();
+    return new TextEncoder().encode(text).byteLength > maxBytes ? null : text;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 function isPresetPushUrl(href: string): boolean {
@@ -163,15 +207,33 @@ export function createHostedPublicPolicy(options: {
   }
 
   function isOperatorBoundUrl(url: string): boolean {
+    let withoutSearch = url;
+    try {
+      const parsed = new URL(url);
+      withoutSearch = `${parsed.origin}${parsed.pathname}`;
+    } catch {
+      /* Fall back to literal comparison. */
+    }
     for (const records of Object.values(targets)) {
       if (!Array.isArray(records)) continue;
       for (const item of records) {
-        if (item && typeof item === 'object' && normalizedHttps((item as { url?: unknown }).url) === url) {
+        if (!item || typeof item !== 'object') continue;
+        const bound = normalizedHttps((item as { url?: unknown }).url);
+        if (bound && (bound === url || bound === withoutSearch)) {
           return true;
         }
       }
     }
     return false;
+  }
+
+  function isBlockedWebhookHost(host: string): boolean {
+    const normalized = host.toLowerCase();
+    return (
+      normalized === selfHost ||
+      normalized === 'workers.dev' ||
+      normalized.endsWith('.workers.dev')
+    );
   }
 
   const planFor = options.planFor ?? (async () => 'free' as const);
@@ -196,6 +258,14 @@ export function createHostedPublicPolicy(options: {
       if (!key) return false;
       if (family === 'verify_email') {
         return options.storage.reserveHostedQuota(`verify_email:${key}`, window, 5);
+      }
+      if (family === 'verify_webhook') {
+        const plan = await planFor(key);
+        return options.storage.reserveHostedQuota(
+          `verify_webhook:${key}`,
+          window,
+          plan === 'pro' ? 50 : 10
+        );
       }
       const plan = await planFor(key);
       const totals =
@@ -329,6 +399,51 @@ export function createHostedPublicPolicy(options: {
       }
 
       if (channel === 'telegram') {
+        if (dest.startsWith('{')) {
+          let parsed: { bot_token?: unknown; chat_id?: unknown };
+          try {
+            parsed = JSON.parse(dest) as { bot_token?: unknown; chat_id?: unknown };
+          } catch {
+            throw new ServiceError(
+              400,
+              'invalid_destination',
+              'Invalid Telegram JSON destination'
+            );
+          }
+          if (
+            typeof parsed.bot_token !== 'string' ||
+            typeof parsed.chat_id !== 'string' ||
+            !TELEGRAM_BOT_TOKEN_RE.test(parsed.bot_token.trim()) ||
+            !TELEGRAM_CHAT_ID_RE.test(parsed.chat_id.trim())
+          ) {
+            throw new ServiceError(
+              400,
+              'invalid_destination',
+              'Telegram JSON destination requires a valid bot_token and chat_id'
+            );
+          }
+        } else {
+          const lastColon = dest.lastIndexOf(':');
+          if (lastColon <= 0 || lastColon === dest.length - 1) {
+            throw new ServiceError(
+              400,
+              'invalid_destination',
+              'Telegram destination must be "<bot_token>:<chat_id>"'
+            );
+          }
+          const botToken = dest.slice(0, lastColon).trim();
+          const chatId = dest.slice(lastColon + 1).trim();
+          if (
+            !TELEGRAM_BOT_TOKEN_RE.test(botToken) ||
+            !TELEGRAM_CHAT_ID_RE.test(chatId)
+          ) {
+            throw new ServiceError(
+              400,
+              'invalid_destination',
+              'Telegram destination must contain a valid "<digits>:<token>:<chat_id>"'
+            );
+          }
+        }
         return {
           input: {
             channel: 'telegram',
@@ -343,20 +458,20 @@ export function createHostedPublicPolicy(options: {
       }
 
       if (channel === 'webhook') {
-        const url = normalizedHttps(dest);
+        const url = normalizedHttps(dest, { allowSearch: true });
         if (!url) {
           throw new ServiceError(
             400,
             'invalid_destination',
-            'Webhook destination must be a valid HTTPS domain URL without query strings or IP literals'
+            'Webhook destination must be a valid HTTPS domain URL without IP literals or credentials'
           );
         }
         const parsedHost = new URL(url).hostname.toLowerCase();
-        if (parsedHost === selfHost) {
+        if (isBlockedWebhookHost(parsedHost)) {
           throw new ServiceError(
             403,
             'destination_not_approved',
-            'Webhook destination cannot target readBell itself'
+            'Webhook destination cannot target readBell or workers.dev hosts'
           );
         }
 
@@ -382,6 +497,19 @@ export function createHostedPublicPolicy(options: {
           };
         }
 
+        const verifyQuotaOk = await options.storage.reserveHostedQuota(
+          `verify_webhook:${account}`,
+          Math.floor(Date.now() / 86_400_000),
+          plan === 'pro' ? 50 : 10
+        );
+        if (!verifyQuotaOk) {
+          throw new ServiceError(
+            429,
+            'quota_exceeded',
+            'Daily webhook verification quota reached'
+          );
+        }
+
         // Self-serve custom webhook requires live challenge-response ownership proof
         const challenge = randomId('chk', 16);
         const verifyPayload = JSON.stringify({
@@ -389,13 +517,13 @@ export function createHostedPublicPolicy(options: {
           challenge,
           account_id: account,
         });
+        const ts = String(Math.floor(Date.now() / 1000));
         const verifyHeaders: Record<string, string> = {
           'Content-Type': 'application/json',
           'X-Readbell-Event': 'webhook.verify',
+          'X-Readbell-Timestamp': ts,
         };
         if (typeof body.secret === 'string' && body.secret.trim()) {
-          const ts = String(Math.floor(Date.now() / 1000));
-          verifyHeaders['X-Readbell-Timestamp'] = ts;
           verifyHeaders['X-Readbell-Signature'] = `sha256=${await hmacSha256Hex(body.secret.trim(), `${ts}.${verifyPayload}`)}`;
         }
         let verifiedOk = false;
@@ -408,8 +536,17 @@ export function createHostedPublicPolicy(options: {
             body: verifyPayload,
           });
           if (res.ok) {
-            const json = (await res.json().catch(() => null)) as { challenge?: unknown } | null;
-            verifiedOk = json?.challenge === challenge;
+            const rawText = await readResponseTextCapped(res, MAX_VERIFY_RESPONSE_BYTES);
+            if (rawText !== null) {
+              try {
+                const json = JSON.parse(rawText) as { challenge?: unknown };
+                verifiedOk = json?.challenge === challenge;
+              } catch {
+                verifiedOk = false;
+              }
+            }
+          } else {
+            await res.body?.cancel().catch(() => undefined);
           }
         } catch {
           verifiedOk = false;
@@ -469,6 +606,31 @@ export function createHostedPublicPolicy(options: {
       if (DANGEROUS_EXTENSIONS_RE.test(destination.pathname)) return false;
       return true;
     },
+    allowClickRedirect(account, destination) {
+      const explicit = Object.hasOwn(clickOrigins, account) ? clickOrigins[account] : undefined;
+      if (Array.isArray(explicit)) {
+        return (
+          destination.protocol === 'https:' &&
+          !destination.username &&
+          !destination.password &&
+          explicit.includes(destination.origin)
+        );
+      }
+      if (
+        destination.protocol !== 'https:' ||
+        destination.username ||
+        destination.password
+      ) {
+        return false;
+      }
+      const host = destination.hostname.toLowerCase();
+      if (host === selfHost || isIpLiteralHostname(host)) return false;
+      const check = validatePublicUrl(destination.href, false);
+      if (!check.ok) return false;
+      if (NESTED_SHORTENERS.has(host)) return false;
+      if (DANGEROUS_EXTENSIONS_RE.test(destination.pathname)) return false;
+      return true;
+    },
     maxLinksFor(plan = 'free') {
       return plan === 'pro' ? 25 : 5;
     },
@@ -501,7 +663,11 @@ export function createHostedPublicPolicy(options: {
         });
       }
 
-      const url = normalizedHttps(parsed.href);
+      if (isBlockedWebhookHost(parsed.hostname)) {
+        throw new Error('Callback delivery blocked');
+      }
+
+      const url = normalizedHttps(parsed.href, { allowSearch: true });
       if (!url) throw new Error('Callback delivery blocked');
 
       let accountId: string | undefined;

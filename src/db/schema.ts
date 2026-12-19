@@ -1,4 +1,4 @@
-export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
+export const INIT_TABLE_STATEMENTS: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS accounts (
     id TEXT PRIMARY KEY,
     api_key_hash TEXT UNIQUE NOT NULL,
@@ -19,6 +19,7 @@ export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
     last_human_open_at INTEGER,
     human_open_count INTEGER NOT NULL DEFAULT 0,
     total_open_count INTEGER NOT NULL DEFAULT 0,
+    proxy_open_count INTEGER NOT NULL DEFAULT 0,
     click_count INTEGER NOT NULL DEFAULT 0,
     human_click_count INTEGER NOT NULL DEFAULT 0,
     hot_interest_notified INTEGER NOT NULL DEFAULT 0,
@@ -26,7 +27,8 @@ export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
     replied_at INTEGER,
     muted INTEGER NOT NULL DEFAULT 0,
     last_alerted_at INTEGER,
-    pixel_mode TEXT NOT NULL DEFAULT 'clean'
+    pixel_mode TEXT NOT NULL DEFAULT 'clean',
+    self_open_window_sec INTEGER NOT NULL DEFAULT 5
   )`,
   `CREATE TABLE IF NOT EXISTS links (
     id TEXT PRIMARY KEY,
@@ -70,12 +72,20 @@ export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
     last_error TEXT,
     last_delivered_at INTEGER
   )`,
+];
+
+export const INIT_INDEX_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_emails_account_created ON emails(account_id, created_at)`,
-  `CREATE INDEX IF NOT EXISTS idx_emails_timeout_scan ON emails(replied_at, human_open_count, unopened_timeout_notified, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_emails_timeout_scan ON emails(unopened_timeout_notified, replied_at, human_open_count, human_click_count, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_account_created ON events(account_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_email_created ON events(email_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_click_burst ON events(email_id, event_type, ip_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_links_email ON links(email_id)`,
   `CREATE INDEX IF NOT EXISTS idx_alert_targets_account ON alert_targets(account_id)`,
   `CREATE INDEX IF NOT EXISTS idx_alert_targets_verify ON alert_targets(verification_token_hash)`,
+];
+
+export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
+  ...INIT_TABLE_STATEMENTS,
+  ...INIT_INDEX_STATEMENTS,
 ];

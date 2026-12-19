@@ -1,11 +1,14 @@
 import type { Classification, Confidence, DeviceType } from '../types.js';
 
+export const DEFAULT_SELF_OPEN_WINDOW_MS = 5_000;
+
 export interface ClassifyInput {
   userAgent?: string | null;
   headers?: Record<string, string | undefined>;
   nowMs: number;
   emailCreatedAtMs: number;
   selfOpenWindowSec?: number;
+  selfOpenWindowMs?: number;
   prevHumanOpenAtMs?: number | null;
   kind?: 'open' | 'click';
   method?: string;
@@ -22,7 +25,7 @@ export interface ClassifyResult {
 }
 
 const SECURITY_SCANNER_RE =
-  /(safelinks|atp|microsoft office|microsoftpreview|proofpoint|urldefense|barracuda|mimecast|symantec|forcepoint|ironport|messagelabs|slackbot|slack-imgproxy|discordbot|twitterbot|facebookexternalhit|facebookcatalog|linkedinbot|whatsapp|telegrambot|yahoo:linkexpander|applebot|bingpreview|curl\/|wget\/|python-requests|python-urllib|go-http-client|headlesschrome|phantomjs|ahrefsbot|semrushbot|googlebot|bingbot|\bbot\b|\bspider\b|\bcrawler\b|linkpreview|urlpreview|scanner|prefetch)/i;
+  /(safelinks|\batp\b|microsoft\s+office\s+protocol\s+discovery|ms-office;\s*msoffice|microsoftpreview|proofpoint|urldefense|barracuda|mimecast|symantec|forcepoint|ironport|messagelabs|slackbot|slack-imgproxy|discordbot|twitterbot|facebookexternalhit|facebookcatalog|linkedinbot|whatsapp|telegrambot|yahoo:linkexpander|applebot|bingpreview|curl\/|wget\/|python-requests|python-urllib|go-http-client|headlesschrome|phantomjs|ahrefsbot|semrushbot|googlebot|bingbot|\bbot\b|\bspider\b|\bcrawler\b|linkpreview|urlpreview|scanner|prefetch)/i;
 
 const APPLE_MPP_EXPLICIT_RE = /(appleimageproxy|apple-mail-proxy)/i;
 
@@ -97,8 +100,15 @@ function isAppleMppHeuristic(
     return true;
   }
 
-  // Note: full Safari/WebKit UAs on Apple relay IPs are human iCloud Private Relay traffic, not MPP
-  void ip;
+  // Apple relay IPs without a full Safari UA or without typical browser Referer/Accept-Language headers indicate MPP prefetch
+  if (
+    isAppleRelayIp(ip) &&
+    (!/safari\//i.test(trimmed) ||
+      (!normHeaders['referer'] && !normHeaders['accept-language']))
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -113,7 +123,13 @@ export function classifyHit(input: ClassifyInput): ClassifyResult {
   const method = (input.method ?? 'GET').toUpperCase();
   const ua = (input.userAgent ?? '').trim();
   const normHeaders = normalizeHeaders(input.headers);
-  const selfOpenWindowMs = (input.selfOpenWindowSec ?? 20) * 1000;
+  const selfOpenWindowMs =
+    input.selfOpenWindowMs !== undefined
+      ? Math.max(0, input.selfOpenWindowMs)
+      : input.selfOpenWindowSec !== undefined
+        ? Math.max(0, input.selfOpenWindowSec * 1000)
+        : DEFAULT_SELF_OPEN_WINDOW_MS;
+  const selfOpenWindowSecDisplay = Math.round(selfOpenWindowMs / 1000);
   const ageMs = input.nowMs - input.emailCreatedAtMs;
 
   if (method === 'HEAD' || method === 'OPTIONS') {
@@ -181,7 +197,7 @@ export function classifyHit(input: ClassifyInput): ClassifyResult {
   const acceptLanguage = normHeaders['accept-language'] ?? '';
 
   if (kind === 'click') {
-    if ((input.recentDistinctLinksSameIp ?? 0) >= 3) {
+    if ((input.recentDistinctLinksSameIp ?? 0) >= 2) {
       return {
         classification: 'security_scanner',
         confidence: 'low',
@@ -218,11 +234,26 @@ export function classifyHit(input: ClassifyInput): ClassifyResult {
       };
     }
 
-    if (
-      secFetchUser === '?1' &&
-      secFetchMode === 'navigate' &&
-      !(ageMs >= 0 && ageMs < selfOpenWindowMs)
-    ) {
+    if (ageMs >= 0 && ageMs < selfOpenWindowMs) {
+      if (secFetchUser === '?1') {
+        return {
+          classification: 'human_likely',
+          confidence: 'high',
+          device: detectClientDevice(ua),
+          via: secFetchMode === 'navigate' ? 'browser_navigation' : 'direct',
+          reason: 'User-initiated browser navigation inside self-open window',
+        };
+      }
+      return {
+        classification: 'self_open',
+        confidence: 'low',
+        device: detectClientDevice(ua),
+        via: 'direct',
+        reason: `Click arrived within ${selfOpenWindowSecDisplay}s of send without user-gesture header (likely sender test click)`,
+      };
+    }
+
+    if (secFetchUser === '?1' && secFetchMode === 'navigate') {
       return {
         classification: 'human_likely',
         confidence: 'high',
@@ -250,7 +281,7 @@ export function classifyHit(input: ClassifyInput): ClassifyResult {
           : isFastmailProxy
             ? 'fastmail_image_proxy'
             : 'direct',
-      reason: `Hit arrived within ${input.selfOpenWindowSec ?? 20}s of send (likely sender Sent folder view)`,
+      reason: `Hit arrived within ${selfOpenWindowSecDisplay}s of send (likely sender Sent folder view)`,
     };
   }
 

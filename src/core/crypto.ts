@@ -30,6 +30,20 @@ export async function sha256Hex(input: string): Promise<string> {
   return toHex(new Uint8Array(digest));
 }
 
+export async function constantTimeEqual(a: string, b: string): Promise<boolean> {
+  const [hashA, hashB] = await Promise.all([
+    webCrypto.subtle.digest('SHA-256', encoder.encode(a)),
+    webCrypto.subtle.digest('SHA-256', encoder.encode(b)),
+  ]);
+  const bytesA = new Uint8Array(hashA);
+  const bytesB = new Uint8Array(hashB);
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i += 1) {
+    diff |= bytesA[i]! ^ bytesB[i]!;
+  }
+  return diff === 0;
+}
+
 export async function hmacSha256Hex(
   secret: string,
   payload: string
@@ -127,6 +141,89 @@ function isPrivateOrBlockedIpv4(ip: string): boolean {
   return false;
 }
 
+function parseIpv6Words(host: string): number[] | null {
+  const withoutZone = host.split('%')[0]!;
+  const halves = withoutZone.split('::');
+  if (halves.length > 2) return null;
+
+  const parseGroups = (part: string): number[] | null => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const out: number[] = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i]!;
+      if (tok.includes('.')) {
+        if (i !== tokens.length - 1) return null;
+        const octets = tok.split('.').map((p) => Number(p));
+        if (
+          octets.length !== 4 ||
+          octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)
+        ) {
+          return null;
+        }
+        out.push((octets[0]! << 8) | octets[1]!, (octets[2]! << 8) | octets[3]!);
+      } else {
+        if (!/^[0-9a-f]{1,4}$/i.test(tok)) return null;
+        out.push(parseInt(tok, 16));
+      }
+    }
+    return out;
+  };
+
+  if (halves.length === 1) {
+    const words = parseGroups(halves[0]!);
+    return words && words.length === 8 ? words : null;
+  }
+
+  const left = parseGroups(halves[0]!);
+  const right = parseGroups(halves[1]!);
+  if (!left || !right || left.length + right.length >= 8) return null;
+  const fill = new Array<number>(8 - left.length - right.length).fill(0);
+  return [...left, ...fill, ...right];
+}
+
+function isBlockedIpv6(host: string): boolean {
+  const words = parseIpv6Words(host);
+  if (!words) return true; // Fail closed on malformed bracketed IPv6 syntax
+  const [w0, w1, w2, w3, w4, w5, w6, w7] = words as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  // ::/96 (covers ::, ::1, and deprecated IPv4-compatible addresses)
+  if (w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0) {
+    return true;
+  }
+  // ::ffff:0:0/96 (IPv4-mapped)
+  if (w0 === 0 && w1 === 0 && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0xffff) {
+    return true;
+  }
+  // 64:ff9b::/96 (NAT64 well-known prefix)
+  if (w0 === 0x0064 && w1 === 0xff9b && w2 === 0 && w3 === 0 && w4 === 0 && w5 === 0) {
+    return true;
+  }
+  // 100::/64 (discard-only prefix)
+  if (w0 === 0x0100 && w1 === 0 && w2 === 0 && w3 === 0) {
+    return true;
+  }
+  // fc00::/7 (ULA)
+  if ((w0 & 0xfe00) === 0xfc00) return true;
+  // fe80::/10 (link-local)
+  if ((w0 & 0xffc0) === 0xfe80) return true;
+  // fec0::/10 (site-local)
+  if ((w0 & 0xffc0) === 0xfec0) return true;
+  // ff00::/8 (multicast)
+  if ((w0 & 0xff00) === 0xff00) return true;
+  void w6;
+  void w7;
+  return false;
+}
+
 function isPrivateOrBlockedHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
@@ -151,19 +248,8 @@ function isPrivateOrBlockedHost(hostname: string): boolean {
     return true;
   }
 
-  // IPv6 ULA (fc00::/7), link-local (fe80::/10), IPv4-mapped (::ffff:...)
   if (host.includes(':')) {
-    if (
-      host.startsWith('fc') ||
-      host.startsWith('fd') ||
-      host.startsWith('fe8') ||
-      host.startsWith('fe9') ||
-      host.startsWith('fea') ||
-      host.startsWith('feb') ||
-      host.startsWith('::ffff:')
-    ) {
-      return true;
-    }
+    return isBlockedIpv6(host);
   }
 
   return false;

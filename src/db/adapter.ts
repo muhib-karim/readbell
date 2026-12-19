@@ -28,6 +28,7 @@ export interface StorageAdapter {
       last_human_open_at?: number | null;
       human_open_count?: number;
       total_open_count?: number;
+      proxy_open_count?: number;
       click_count?: number;
       human_click_count?: number;
       hot_interest_notified?: number;
@@ -37,6 +38,16 @@ export interface StorageAdapter {
       last_alerted_at?: number | null;
     }
   ): Promise<void>;
+  recordEmailOpenCounters(
+    emailId: string,
+    opts: { isHuman: boolean; isProxyPrefetch: boolean; nowMs: number }
+  ): Promise<EmailRecord | null>;
+  recordEmailClickCounters(
+    emailId: string,
+    opts: { isHuman: boolean }
+  ): Promise<EmailRecord | null>;
+  claimHotInterest(emailId: string): Promise<boolean>;
+  claimUnopenedTimeout(emailId: string): Promise<boolean>;
   findDueUnopenedEmails(nowMs: number, limit?: number): Promise<EmailRecord[]>;
 
   createLink(link: LinkRecord): Promise<void>;
@@ -68,7 +79,7 @@ export interface StorageAdapter {
       last_delivered_at?: number | null;
     }
   ): Promise<void>;
-  disableAlertTargetById(id: string): Promise<boolean>;
+  disableAlertTargetById(id: string, accountId?: string): Promise<boolean>;
   listAlertTargets(accountId: string): Promise<AlertTargetRecord[]>;
   deleteAlertTarget(id: string, accountId: string): Promise<boolean>;
 }

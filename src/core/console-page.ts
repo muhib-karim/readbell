@@ -39,14 +39,17 @@ button,.btn{display:inline-flex;align-items:center;justify-content:center;min-he
 .btn-primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
 .btn-secondary{border:1px solid #D1D5DB;background:var(--elev);color:var(--ink)}
 .btn-secondary:hover{background:#F3F4F6}
-.btn-sm{min-height:34px;padding:0 10px;border-radius:8px;font-size:.75rem}
+.btn-sm{min-height:40px;padding:0 12px;border-radius:8px;font-size:.75rem}
+button:disabled{opacity:.6;cursor:not-allowed}
+.field-hint{font-size:.75rem;color:var(--muted);margin:4px 0 0}
 .status-msg{font-size:.875rem;font-weight:500;color:var(--ink);margin:8px 0 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:.8125rem;word-break:break-all}
+pre{white-space:pre-wrap;overflow-x:auto}
 .key-box{padding:12px 14px;background:#F7F7F8;border:1px solid var(--line);border-inline-start:3px solid var(--brand);border-radius:8px;margin:10px 0}
 .list{display:flex;flex-direction:column;gap:12px}
 .item{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface)}
 .item-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.item-title{font-weight:600;color:var(--ink);font-size:.9375rem}
+.item-title{font-weight:600;color:var(--ink);font-size:.9375rem;overflow-wrap:anywhere}
 .item-sub{font-size:.8125rem;color:var(--muted);margin-bottom:8px}
 .empty{font-size:.875rem;color:var(--muted);padding:12px 0}
 .mt-14{margin-top:14px}
@@ -81,24 +84,25 @@ export const consolePageHtml = `<!doctype html>
     <h1>Connect your readBell account</h1>
     <p>Configure instant email, ntfy, Slack, Discord, Telegram, or verified webhook notifications and monitor live opens and clicks.</p>
     <div class="grid">
-      <div>
+      <form id="form-connect">
         <h2>Use an existing API key</h2>
         <div class="field">
           <label for="api-key-input">API Key (rb_live_...)</label>
           <input id="api-key-input" type="password" placeholder="rb_live_..." autocomplete="off">
         </div>
         <label class="check-row"><input id="remember-key" type="checkbox"> Remember key in this browser</label>
-        <button id="btn-connect" type="button" class="btn-primary">Connect Console</button>
-      </div>
-      <div>
+        <button id="btn-connect" type="submit" class="btn-primary">Connect Console</button>
+      </form>
+      <form id="form-register">
         <h2>New to readBell?</h2>
         <p>Create a free account in one click with zero OAuth or mailbox password.</p>
         <div class="field">
           <label for="register-label">Account label (optional)</label>
           <input id="register-label" type="text" placeholder="my-console">
         </div>
-        <button id="btn-create-account" type="button" class="btn-secondary">Create Free Account</button>
-      </div>
+        <button id="btn-create-account" type="submit" class="btn-secondary">Create Free Account</button>
+        <p id="register-closed-note" class="field-hint" hidden>New account registration is invite-only on this instance.</p>
+      </form>
     </div>
     <p id="auth-status" class="status-msg" role="status" aria-live="polite"></p>
   </section>
@@ -108,72 +112,91 @@ export const consolePageHtml = `<!doctype html>
     <p>Copy this key into your private credential store now. It cannot be retrieved again after closing this session.</p>
     <div id="new-key-value" class="key-box mono"></div>
     <button id="btn-copy-new-key" type="button" class="btn-primary btn-sm">Copy Key</button>
+    <p id="new-key-status" class="status-msg" role="status" aria-live="polite"></p>
   </div>
 
   <main id="dashboard" hidden>
+    <h1>Live Console</h1>
     <div class="note">
       <strong>Signal honesty:</strong> Email opens depend on remote image loading. Clients such as Spark or Thunderbird block 1×1 tracking pixels by default, so <em>No Signal Yet</em> does not prove an email was unread. Use <strong>Link Tracking</strong> or <strong>Signature Badge</strong> mode for higher-confidence signals.
     </div>
 
     <div class="grid">
       <section class="card">
-        <h2>Wrap &amp; Track an Email</h2>
-        <div class="field">
-          <label for="wrap-subject">Subject</label>
-          <input id="wrap-subject" type="text" placeholder="Q4 Proposal">
-        </div>
-        <div class="field">
-          <label for="wrap-recipient">Recipient hint</label>
-          <input id="wrap-recipient" type="text" placeholder="alice@example.com">
-        </div>
-        <div class="field">
-          <label for="wrap-mode">Tracking mode</label>
-          <select id="wrap-mode">
-            <option value="clean">Clean invisible (2×2 PNG, no CSS hiding)</option>
-            <option value="signature_badge">Signature badge (16×16 visible icon, Spark-resilient)</option>
-            <option value="classic">Classic 1×1 GIF</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="wrap-body">Email HTML or plain text</label>
-          <textarea id="wrap-body" placeholder="Hi Alice, review our link: https://example.com/proposal"></textarea>
-        </div>
-        <label class="check-row"><input id="wrap-clicks" type="checkbox" checked> Rewrite HTTPS links for click tracking</label>
-        <div class="row">
-          <button id="btn-wrap" type="button" class="btn-primary">Wrap Email</button>
-          <button id="btn-copy-wrapped" type="button" class="btn-secondary" hidden>Copy Tracked HTML</button>
-        </div>
+        <form id="form-wrap">
+          <h2>Wrap &amp; Track an Email</h2>
+          <div class="field">
+            <label for="wrap-subject">Subject</label>
+            <input id="wrap-subject" type="text" placeholder="Q4 Proposal">
+          </div>
+          <div class="field">
+            <label for="wrap-recipient">Recipient hint</label>
+            <input id="wrap-recipient" type="text" placeholder="alice@example.com">
+          </div>
+          <div class="field">
+            <label for="wrap-mode">Tracking mode</label>
+            <select id="wrap-mode">
+              <option value="clean">Clean invisible (2×2 PNG, no CSS hiding)</option>
+              <option value="signature_badge">Signature badge (16×16 visible icon, Spark-resilient)</option>
+              <option value="classic">Classic 1×1 GIF</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="wrap-format">Format</label>
+            <select id="wrap-format">
+              <option value="text" selected>Plain text (auto-link)</option>
+              <option value="html">HTML</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="wrap-body">Email body</label>
+            <textarea id="wrap-body" placeholder="Hi Alice, review our link: https://example.com/proposal"></textarea>
+          </div>
+          <div class="field">
+            <label for="wrap-self-open">Self-open grace (seconds)</label>
+            <input id="wrap-self-open" type="number" min="0" max="300" value="5">
+          </div>
+          <label class="check-row"><input id="wrap-clicks" type="checkbox" checked> Rewrite HTTPS links for click tracking</label>
+          <div class="row">
+            <button id="btn-wrap" type="submit" class="btn-primary">Wrap Email</button>
+            <button id="btn-copy-wrapped" type="button" class="btn-secondary" hidden>Copy Tracked HTML</button>
+          </div>
+        </form>
         <p id="wrap-status" class="status-msg" role="status" aria-live="polite"></p>
         <pre id="wrap-output" class="key-box mono" hidden></pre>
       </section>
 
       <section class="card">
-        <h2>Notification Channels</h2>
-        <div class="field">
-          <label for="alert-channel">Channel</label>
-          <select id="alert-channel">
-            <option value="email">Email alert (double opt-in)</option>
-            <option value="ntfy">ntfy push topic</option>
-            <option value="slack">Slack Incoming Webhook</option>
-            <option value="discord">Discord Webhook</option>
-            <option value="telegram">Telegram (&lt;bot_token&gt;:&lt;chat_id&gt;)</option>
-            <option value="webhook">Custom HTTPS Webhook (live verified)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="alert-dest">Destination</label>
-          <input id="alert-dest" type="text" placeholder="you@example.com or topic / URL">
-        </div>
-        <div class="field" id="alert-secret-wrap" hidden>
-          <label for="alert-secret">Webhook HMAC Secret (optional)</label>
-          <input id="alert-secret" type="password" placeholder="whsec_...">
-        </div>
-        <div class="field">
-          <label for="alert-cooldown">Repeat-open alert cooldown (minutes)</label>
-          <input id="alert-cooldown" type="number" min="0" max="1440" value="15">
-        </div>
-        <label class="check-row"><input id="alert-human-only" type="checkbox" checked> Suppress Apple MPP, bots, and self-opens</label>
-        <button id="btn-add-alert" type="button" class="btn-primary">Add Notification Channel</button>
+        <form id="form-add-alert">
+          <h2>Notification Channels</h2>
+          <p id="alerts-disabled-note" class="note" hidden>Outbound alerts are disabled on this instance.</p>
+          <div class="field">
+            <label for="alert-channel">Channel</label>
+            <select id="alert-channel">
+              <option value="ntfy" selected>ntfy push topic</option>
+              <option value="slack">Slack Incoming Webhook</option>
+              <option value="discord">Discord Webhook</option>
+              <option value="telegram">Telegram (&lt;bot_token&gt;:&lt;chat_id&gt;)</option>
+              <option value="webhook">Custom HTTPS Webhook (live verified)</option>
+              <option value="email">Email alert (double opt-in)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="alert-dest">Destination</label>
+            <input id="alert-dest" type="text" placeholder="my-readbell-topic or https://ntfy.sh/my-topic">
+            <p id="alert-dest-hint" class="field-hint">Choose an unguessable topic slug (4-128 chars) or an https://ntfy.sh/&lt;topic&gt; URL.</p>
+          </div>
+          <div class="field" id="alert-secret-wrap" hidden>
+            <label for="alert-secret">Webhook HMAC Secret (optional)</label>
+            <input id="alert-secret" type="password" placeholder="whsec_...">
+          </div>
+          <div class="field">
+            <label for="alert-cooldown">Repeat-open alert cooldown (minutes)</label>
+            <input id="alert-cooldown" type="number" min="0" max="1440" value="15">
+          </div>
+          <label class="check-row"><input id="alert-human-only" type="checkbox" checked> Suppress Apple MPP, bots, and self-opens</label>
+          <button id="btn-add-alert" type="submit" class="btn-primary">Add Notification Channel</button>
+        </form>
         <p id="alert-status" class="status-msg" role="status" aria-live="polite"></p>
         <div id="alerts-list" class="list mt-14"></div>
       </section>
@@ -182,6 +205,7 @@ export const consolePageHtml = `<!doctype html>
     <div class="grid">
       <section class="card">
         <h2>Tracked Emails</h2>
+        <p id="emails-status" class="status-msg" role="status" aria-live="polite"></p>
         <div id="emails-list" class="list"></div>
       </section>
 
@@ -206,8 +230,42 @@ export const consoleScript = String.raw`(() => {
   let apiKey = '';
   let sse = null;
   let lastSeenEventMs = 0;
+  let seenEventIds = new Set();
   let lastWrappedHtml = '';
   let pushEnabled = false;
+  let capabilities = {
+    email_alerts: true,
+    outbound_alerts: true,
+    registration_open: true,
+    sse_live: false,
+  };
+
+  const CHANNEL_META = {
+    ntfy: {
+      placeholder: 'my-readbell-topic or https://ntfy.sh/my-topic',
+      hint: 'Choose an unguessable topic slug (4-128 chars) or an https://ntfy.sh/<topic> URL.',
+    },
+    slack: {
+      placeholder: 'https://hooks.slack.com/services/T000/B000/XXXX',
+      hint: 'Create an Incoming Webhook in Slack and paste the https://hooks.slack.com/services/... URL.',
+    },
+    discord: {
+      placeholder: 'https://discord.com/api/webhooks/123456789/abcdef',
+      hint: 'Paste your Discord channel webhook URL (https://discord.com/api/webhooks/...).',
+    },
+    telegram: {
+      placeholder: '123456789:AAH...:<chat_id>',
+      hint: 'Format as <bot_token>:<chat_id> (or JSON {"bot_token":"...","chat_id":"..."}).',
+    },
+    webhook: {
+      placeholder: 'https://your-server.example/readbell-hook',
+      hint: 'HTTPS endpoint. Hosted mode verifies ownership with a live readbell.webhook.verify challenge.',
+    },
+    email: {
+      placeholder: 'you@example.com',
+      hint: 'Requires double opt-in: click the confirmation button from the verification email.',
+    },
+  };
 
   try {
     apiKey = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY) || '';
@@ -237,9 +295,93 @@ export const consoleScript = String.raw`(() => {
     const res = await fetch(path, Object.assign({}, opts, { headers, cache: 'no-store' }));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.message || data.error || ('HTTP ' + res.status));
+      const upstream = data && data.status ? ' (upstream ' + data.status + ')' : '';
+      const err = new Error(data.message || data.error || ('HTTP ' + res.status + upstream));
+      err.status = res.status;
+      throw err;
     }
     return data;
+  }
+
+  function updateAlertChannelUI() {
+    const ch = $('alert-channel').value;
+    const meta = CHANNEL_META[ch] || CHANNEL_META.ntfy;
+    $('alert-dest').placeholder = meta.placeholder;
+    $('alert-dest-hint').textContent = meta.hint;
+    $('alert-secret-wrap').hidden = ch !== 'webhook';
+  }
+
+  function applyCapabilities(caps) {
+    if (!caps || typeof caps !== 'object') return;
+    capabilities = Object.assign({}, capabilities, caps);
+
+    const createBtn = $('btn-create-account');
+    const regNote = $('register-closed-note');
+    if (capabilities.registration_open === false) {
+      createBtn.disabled = true;
+      createBtn.hidden = true;
+      regNote.hidden = false;
+    } else {
+      createBtn.disabled = false;
+      createBtn.hidden = false;
+      regNote.hidden = true;
+    }
+
+    const alertBtn = $('btn-add-alert');
+    const alertsDisabledNote = $('alerts-disabled-note');
+    if (capabilities.outbound_alerts === false) {
+      alertBtn.disabled = true;
+      alertsDisabledNote.hidden = false;
+    } else {
+      alertBtn.disabled = false;
+      alertsDisabledNote.hidden = true;
+    }
+
+    const emailOpt = $('alert-channel').querySelector('option[value="email"]');
+    if (emailOpt) {
+      if (!capabilities.email_alerts) {
+        emailOpt.disabled = true;
+        emailOpt.textContent = 'Email alert (requires server SMTP/email config)';
+        if ($('alert-channel').value === 'email') {
+          $('alert-channel').value = 'ntfy';
+        }
+      } else {
+        emailOpt.disabled = false;
+        emailOpt.textContent = 'Email alert (double opt-in)';
+      }
+    }
+    updateAlertChannelUI();
+  }
+
+  async function loadPreAuthCapabilities() {
+    try {
+      const res = await fetch('/', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const info = await res.json().catch(() => null);
+      if (info && info.capabilities) {
+        applyCapabilities(info.capabilities);
+      }
+    } catch { /* ignore transient failures */ }
+  }
+
+  function recordSeenEvents(evs) {
+    if (!evs || evs.length === 0) return;
+    let maxTs = lastSeenEventMs;
+    for (const ev of evs) {
+      if (ev.created_at_ms > maxTs) maxTs = ev.created_at_ms;
+    }
+    if (maxTs > lastSeenEventMs) {
+      lastSeenEventMs = maxTs;
+      seenEventIds = new Set();
+    }
+    for (const ev of evs) {
+      if (ev.created_at_ms === lastSeenEventMs && ev.event_id) {
+        seenEventIds.add(ev.event_id);
+      }
+    }
   }
 
   function el(tag, className, text) {
@@ -276,9 +418,21 @@ export const consoleScript = String.raw`(() => {
       head.appendChild(el('span', cls, label));
       card.appendChild(head);
 
+      if (em.subject) {
+        card.appendChild(el('div', 'mono item-sub', em.email_id));
+      }
+
+      const clickCount = em.human_click_count != null ? em.human_click_count : em.click_count;
+      const totalSuffix = (em.click_count !== undefined && em.click_count !== clickCount)
+        ? ' (total: ' + em.click_count + ')'
+        : '';
       const subText = (em.recipient_hint ? em.recipient_hint + ' · ' : '') +
-        em.human_open_count + ' opens · ' + em.click_count + ' clicks · mode: ' + em.pixel_mode;
+        em.human_open_count + ' opens · ' + clickCount + ' clicks' + totalSuffix + ' · mode: ' + em.pixel_mode;
       card.appendChild(el('div', 'item-sub', subText));
+
+      if (em.signal_note) {
+        card.appendChild(el('div', 'item-sub', em.signal_note));
+      }
 
       if (em.image_tracking_likely_blocked) {
         const warn = el('div', 'item-sub');
@@ -291,12 +445,13 @@ export const consoleScript = String.raw`(() => {
       muteBtn.type = 'button';
       muteBtn.addEventListener('click', async () => {
         try {
+          $('emails-status').textContent = '';
           await api('/v1/emails/' + encodeURIComponent(em.email_id) + '/mute', {
             method: em.muted ? 'DELETE' : 'POST',
           });
           await refreshAll();
         } catch (err) {
-          $('wrap-status').textContent = err.message;
+          $('emails-status').textContent = err.message;
         }
       });
       actions.appendChild(muteBtn);
@@ -306,10 +461,11 @@ export const consoleScript = String.raw`(() => {
         repBtn.type = 'button';
         repBtn.addEventListener('click', async () => {
           try {
+            $('emails-status').textContent = '';
             await api('/v1/emails/' + encodeURIComponent(em.email_id) + '/replied', { method: 'POST' });
             await refreshAll();
           } catch (err) {
-            $('wrap-status').textContent = err.message;
+            $('emails-status').textContent = err.message;
           }
         });
         actions.appendChild(repBtn);
@@ -374,7 +530,9 @@ export const consoleScript = String.raw`(() => {
           $('alert-status').textContent = 'Sending test alert...';
           try {
             const res = await api('/v1/alerts/' + encodeURIComponent(t.target_id) + '/test', { method: 'POST' });
-            $('alert-status').textContent = res.ok ? 'Test notification sent.' : ('Test failed: ' + (res.error || res.status));
+            $('alert-status').textContent = res.ok
+              ? 'Test notification sent.'
+              : ('Test failed: ' + (res.error || ('HTTP ' + (res.status || 'error'))));
             await refreshAlerts();
           } catch (err) {
             $('alert-status').textContent = err.message;
@@ -386,6 +544,9 @@ export const consoleScript = String.raw`(() => {
       const delBtn = el('button', 'btn-secondary btn-sm', 'Delete');
       delBtn.type = 'button';
       delBtn.addEventListener('click', async () => {
+        if (!window.confirm('Delete notification channel "' + t.channel + ': ' + t.destination + '"?')) {
+          return;
+        }
         try {
           await api('/v1/alerts/' + encodeURIComponent(t.target_id), { method: 'DELETE' });
           await refreshAlerts();
@@ -408,19 +569,20 @@ export const consoleScript = String.raw`(() => {
     if (!apiKey) return;
     const humanOnly = $('filter-human').checked;
     const [acct, emails, events, alerts] = await Promise.all([
-      api('/v1/account').catch(() => ({ plan: 'self-hosted' })),
+      api('/v1/account'),
       api('/v1/emails?limit=25'),
       api('/v1/events?limit=25&human_only=' + (humanOnly ? 'true' : 'false')),
       api('/v1/alerts'),
     ]);
+    if (acct && acct.capabilities) {
+      applyCapabilities(acct.capabilities);
+    }
     const planName = acct.plan === 'pro' ? 'Pro' : acct.plan === 'free' ? 'Free Hosted' : 'Self-Hosted';
     $('plan-badge').textContent = planName;
     $('plan-badge').className = acct.plan === 'pro' ? 'pill pill-brand' : 'pill';
     renderEmails(emails.emails || []);
     const list = events.events || [];
-    if (list.length > 0 && list[0].created_at_ms > lastSeenEventMs) {
-      lastSeenEventMs = list[0].created_at_ms;
-    }
+    recordSeenEvents(list);
     renderEvents(list);
     renderAlerts(alerts.targets || []);
   }
@@ -435,21 +597,33 @@ export const consoleScript = String.raw`(() => {
 
   function startStream() {
     if (sse) { sse.close(); sse = null; }
-    if (!apiKey || typeof EventSource === 'undefined') return;
-    // Use authenticated fetch-SSE fallback? EventSource doesn't pass Bearer headers; poll cleanly or use stream when supported
+    if (!apiKey) return;
     $('stream-badge').hidden = false;
     $('stream-badge').textContent = 'Live polling';
     sse = {
       timer: setInterval(async () => {
         if (!apiKey || document.hidden) return;
         try {
-          const fresh = await api('/v1/events?limit=10&human_only=true&since=' + (lastSeenEventMs + 1));
+          const humanOnly = $('filter-human').checked;
+          const fresh = await api(
+            '/v1/events?limit=25&human_only=' +
+              (humanOnly ? 'true' : 'false') +
+              '&since=' +
+              lastSeenEventMs
+          );
           const evs = fresh.events || [];
-          if (evs.length > 0) {
-            for (const ev of evs) maybeNotifyBrowser(ev);
+          const unseen = evs.filter((ev) => !seenEventIds.has(ev.event_id));
+          if (unseen.length > 0) {
+            for (const ev of unseen) maybeNotifyBrowser(ev);
+            recordSeenEvents(evs);
             await refreshAll();
           }
-        } catch { /* retry next interval */ }
+        } catch (err) {
+          if (err && err.status === 401) {
+            exitSignedOut();
+            $('auth-status').textContent = 'Session disconnected: API key is invalid or was revoked.';
+          }
+        }
       }, 6000),
       close() { clearInterval(this.timer); }
     };
@@ -460,7 +634,19 @@ export const consoleScript = String.raw`(() => {
     $('dashboard').hidden = false;
     $('btn-refresh').hidden = false;
     $('btn-logout').hidden = false;
-    if ('Notification' in window) $('btn-push').hidden = false;
+    if ('Notification' in window) {
+      $('btn-push').hidden = false;
+      if (Notification.permission === 'granted') {
+        pushEnabled = true;
+        $('btn-push').textContent = 'Browser Push On';
+      } else if (Notification.permission === 'denied') {
+        pushEnabled = false;
+        $('btn-push').textContent = 'Push Blocked by Browser';
+      } else {
+        pushEnabled = false;
+        $('btn-push').textContent = 'Enable Browser Push';
+      }
+    }
     await refreshAll();
     startStream();
   }
@@ -468,23 +654,45 @@ export const consoleScript = String.raw`(() => {
   function exitSignedOut() {
     if (sse) { sse.close(); sse = null; }
     clearStoredKey();
+    lastSeenEventMs = 0;
+    seenEventIds = new Set();
+    lastWrappedHtml = '';
+    pushEnabled = false;
     $('auth-panel').hidden = false;
     $('dashboard').hidden = true;
     $('new-key-banner').hidden = true;
+    $('new-key-value').textContent = '';
+    $('new-key-status').textContent = '';
+    $('btn-copy-new-key').textContent = 'Copy Key';
+    $('api-key-input').value = '';
+    $('wrap-output').textContent = '';
+    $('wrap-output').hidden = true;
+    $('btn-copy-wrapped').hidden = true;
+    $('emails-list').replaceChildren();
+    $('events-list').replaceChildren();
+    $('alerts-list').replaceChildren();
+    $('auth-status').textContent = '';
+    $('wrap-status').textContent = '';
+    $('alert-status').textContent = '';
+    $('emails-status').textContent = '';
     $('btn-refresh').hidden = true;
     $('btn-logout').hidden = true;
     $('btn-push').hidden = true;
+    $('btn-push').textContent = 'Enable Browser Push';
     $('stream-badge').hidden = true;
     $('plan-badge').textContent = 'Signed out';
     $('plan-badge').className = 'pill';
   }
 
-  $('btn-connect').addEventListener('click', async () => {
+  $('form-connect').addEventListener('submit', async (e) => {
+    e.preventDefault();
     const val = $('api-key-input').value.trim();
     if (!val.startsWith('rb_live_')) {
       $('auth-status').textContent = 'Enter a valid rb_live_... API key.';
       return;
     }
+    const btn = $('btn-connect');
+    btn.disabled = true;
     storeKey(val, $('remember-key').checked);
     $('auth-status').textContent = 'Verifying key...';
     try {
@@ -493,10 +701,16 @@ export const consoleScript = String.raw`(() => {
     } catch (err) {
       exitSignedOut();
       $('auth-status').textContent = err.message;
+    } finally {
+      btn.disabled = false;
     }
   });
 
-  $('btn-create-account').addEventListener('click', async () => {
+  $('form-register').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (capabilities.registration_open === false) return;
+    const btn = $('btn-create-account');
+    btn.disabled = true;
     $('auth-status').textContent = 'Creating account...';
     try {
       const label = $('register-label').value.trim();
@@ -511,6 +725,8 @@ export const consoleScript = String.raw`(() => {
       await enterSignedIn();
     } catch (err) {
       $('auth-status').textContent = err.message;
+    } finally {
+      btn.disabled = capabilities.registration_open === false;
     }
   });
 
@@ -518,12 +734,19 @@ export const consoleScript = String.raw`(() => {
     try {
       await navigator.clipboard.writeText($('new-key-value').textContent || '');
       $('btn-copy-new-key').textContent = 'Copied';
-    } catch { /* ignore */ }
+      $('new-key-status').textContent = '';
+    } catch {
+      $('new-key-status').textContent = 'Select and copy the text shown above.';
+    }
   });
 
   $('btn-logout').addEventListener('click', exitSignedOut);
   $('btn-refresh').addEventListener('click', () => refreshAll().catch(() => undefined));
-  $('filter-human').addEventListener('change', () => refreshAll().catch(() => undefined));
+  $('filter-human').addEventListener('change', () => {
+    lastSeenEventMs = 0;
+    seenEventIds = new Set();
+    refreshAll().catch(() => undefined);
+  });
 
   $('btn-push').addEventListener('click', async () => {
     if (!('Notification' in window)) return;
@@ -532,12 +755,11 @@ export const consoleScript = String.raw`(() => {
     $('btn-push').textContent = pushEnabled ? 'Browser Push On' : 'Push Blocked by Browser';
   });
 
-  $('alert-channel').addEventListener('change', () => {
-    const ch = $('alert-channel').value;
-    $('alert-secret-wrap').hidden = ch !== 'webhook';
-  });
+  $('alert-channel').addEventListener('change', updateAlertChannelUI);
 
-  $('btn-add-alert').addEventListener('click', async () => {
+  $('form-add-alert').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (capabilities.outbound_alerts === false) return;
     const ch = $('alert-channel').value;
     const dest = $('alert-dest').value.trim();
     const secret = $('alert-secret').value.trim();
@@ -547,6 +769,8 @@ export const consoleScript = String.raw`(() => {
       $('alert-status').textContent = 'Destination is required.';
       return;
     }
+    const btn = $('btn-add-alert');
+    btn.disabled = true;
     $('alert-status').textContent = 'Configuring channel...';
     try {
       const created = await api('/v1/alerts', {
@@ -567,26 +791,36 @@ export const consoleScript = String.raw`(() => {
       await refreshAlerts();
     } catch (err) {
       $('alert-status').textContent = err.message;
+    } finally {
+      btn.disabled = capabilities.outbound_alerts === false;
     }
   });
 
-  $('btn-wrap').addEventListener('click', async () => {
+  $('form-wrap').addEventListener('submit', async (e) => {
+    e.preventDefault();
     const text = $('wrap-body').value.trim();
     if (!text) {
       $('wrap-status').textContent = 'Provide email text or HTML.';
       return;
     }
-    const isHtml = /<[a-z][\s\S]*>/i.test(text);
+    const format = $('wrap-format').value;
+    const selfOpenRaw = Number($('wrap-self-open').value);
+    const selfOpenSeconds = Number.isFinite(selfOpenRaw)
+      ? Math.min(300, Math.max(0, Math.round(selfOpenRaw)))
+      : 5;
+    const btn = $('btn-wrap');
+    btn.disabled = true;
     $('wrap-status').textContent = 'Wrapping...';
     try {
       const res = await api('/v1/track', {
         method: 'POST',
         body: JSON.stringify({
-          ...(isHtml ? { html: text } : { text }),
+          ...(format === 'html' ? { html: text } : { text }),
           subject: $('wrap-subject').value.trim() || undefined,
           recipient_hint: $('wrap-recipient').value.trim() || undefined,
           pixel_mode: $('wrap-mode').value,
           track_clicks: $('wrap-clicks').checked,
+          self_open_window_seconds: selfOpenSeconds,
         }),
       });
       lastWrappedHtml = res.tracked_html;
@@ -597,6 +831,8 @@ export const consoleScript = String.raw`(() => {
       await refreshAll();
     } catch (err) {
       $('wrap-status').textContent = err.message;
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -605,9 +841,13 @@ export const consoleScript = String.raw`(() => {
     try {
       await navigator.clipboard.writeText(lastWrappedHtml);
       $('wrap-status').textContent = 'Tracked HTML copied.';
-    } catch { /* ignore */ }
+    } catch {
+      $('wrap-status').textContent = 'Select and copy the text shown above.';
+    }
   });
 
+  updateAlertChannelUI();
+  loadPreAuthCapabilities();
   if (apiKey) {
     enterSignedIn().catch(() => exitSignedOut());
   }

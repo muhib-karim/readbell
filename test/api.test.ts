@@ -213,7 +213,7 @@ describe('Readbell REST API & Triggers', () => {
     expect(whCall.headers['x-readbell-signature']).toBe(`sha256=${expectedSig}`);
 
     const tgCall = calls.find((c) => c.url.includes('api.telegram.org'))!;
-    expect(tgCall.url).toContain('/bot123456%3AABC_TOKEN/sendMessage');
+    expect(tgCall.url).toContain('/bot123456:ABC_TOKEN/sendMessage');
     expect(JSON.parse(tgCall.body)).toMatchObject({ chat_id: '998877' });
 
     const ntfyCall = calls.find((c) => c.url === 'https://ntfy.sh/readbell-alerts-demo')!;
@@ -357,6 +357,12 @@ describe('Readbell REST API & Triggers', () => {
       account_id,
       plan: 'self_hosted',
       daily_limits: null,
+      capabilities: {
+        email_alerts: false,
+        outbound_alerts: true,
+        registration_open: true,
+        sse_live: true,
+      },
     });
 
     const favRes = await app.request('/favicon.ico');
@@ -366,5 +372,52 @@ describe('Readbell REST API & Triggers', () => {
     expect(appRes.status).toBe(200);
     expect(appRes.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(await appRes.text()).toContain('data:image/svg+xml');
+  });
+
+  it('masks Slack and Discord secret URLs on GET /v1/alerts and tracks proxied_prefetch_only in GET /v1/emails', async () => {
+    const { api_key } = await register('mask-and-proxy');
+    await app.request('/v1/alerts', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${api_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'slack',
+        destination: 'https://hooks.slack.com/services/T123/B456/SECRETTOKEN',
+      }),
+    });
+    await app.request('/v1/alerts', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${api_key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        channel: 'discord',
+        destination: 'https://discord.com/api/webhooks/987654/DISCORDSECRET',
+      }),
+    });
+    const listRes = await app.request('/v1/alerts', {
+      headers: { Authorization: `Bearer ${api_key}` },
+    });
+    const targets = ((await listRes.json()) as { targets: Array<{ channel: string; destination: string }> }).targets;
+    const slack = targets.find((t) => t.channel === 'slack')!;
+    const discord = targets.find((t) => t.channel === 'discord')!;
+    expect(slack.destination).not.toContain('SECRETTOKEN');
+    expect(discord.destination).not.toContain('DISCORDSECRET');
+
+    // Wrap email & trigger Apple MPP prefetch -> GET /v1/emails must report proxied_prefetch_only
+    const wrap = (await (
+      await app.request('/v1/track', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${api_key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Proxy state test', subject: 'MPP Check' }),
+      })
+    ).json()) as { email_id: string };
+    vi.advanceTimersByTime(10_000);
+    await app.request(`/a/${wrap.email_id}.png`, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    const emailsJson = (await (
+      await app.request('/v1/emails', { headers: { Authorization: `Bearer ${api_key}` } })
+    ).json()) as { emails: Array<{ email_id: string; engagement_state: string; proxy_open_count: number }> };
+    const found = emailsJson.emails.find((e) => e.email_id === wrap.email_id)!;
+    expect(found.proxy_open_count).toBe(1);
+    expect(found.engagement_state).toBe('proxied_prefetch_only');
   });
 });

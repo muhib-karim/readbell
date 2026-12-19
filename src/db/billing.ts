@@ -13,6 +13,14 @@ export class D1BillingStore implements BillingStore {
     return Boolean(await this.db.prepare('SELECT 1 FROM stripe_subscriptions WHERE subscription_id = ?').bind(id).first());
   }
 
+  async getRefundedInvoiceId(subscriptionId: string): Promise<string | null> {
+    const row = await this.db
+      .prepare('SELECT refunded_invoice_id FROM stripe_subscriptions WHERE subscription_id = ?')
+      .bind(subscriptionId)
+      .first<{ refunded_invoice_id: string | null }>();
+    return row?.refunded_invoice_id ?? null;
+  }
+
   async record(snapshot: BillingSnapshot | null, claim?: CheckoutClaim, event?: BillingReceipt): Promise<void> {
     const sql: D1PreparedStatement[] = [];
     const marker = event ? randomId('', 16) : '';
@@ -23,18 +31,19 @@ export class D1BillingStore implements BillingStore {
     const guard = event ? 'EXISTS (SELECT 1 FROM stripe_billing_events WHERE stripe_event_id = ? AND receipt_marker = ?)' : '1';
     const bound = event ? [event.id, marker] : [];
     if (snapshot) {
-      const { subscriptionId, customerId, livemode, plan, status, observedAt } = snapshot;
+      const { subscriptionId, customerId, livemode, plan, status, observedAt, refundedInvoiceId } = snapshot;
       sql.push(this.db.prepare(`INSERT INTO stripe_subscriptions
-        (subscription_id, customer_id, livemode, plan, plan_status, plan_updated_at, observed_at)
-        SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
+        (subscription_id, customer_id, livemode, plan, plan_status, plan_updated_at, observed_at, refunded_invoice_id)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}
         ON CONFLICT(subscription_id) DO UPDATE SET
           plan = excluded.plan, plan_status = excluded.plan_status,
           plan_updated_at = CASE WHEN stripe_subscriptions.plan <> excluded.plan THEN excluded.plan_updated_at ELSE stripe_subscriptions.plan_updated_at END,
-          observed_at = excluded.observed_at
+          observed_at = excluded.observed_at,
+          refunded_invoice_id = COALESCE(excluded.refunded_invoice_id, stripe_subscriptions.refunded_invoice_id)
         WHERE stripe_subscriptions.customer_id = excluded.customer_id AND stripe_subscriptions.livemode = excluded.livemode
           AND (stripe_subscriptions.observed_at < excluded.observed_at
             OR (stripe_subscriptions.observed_at = excluded.observed_at AND excluded.plan = 'free'))`)
-        .bind(subscriptionId, customerId, livemode ? 1 : 0, plan, status, observedAt, observedAt, ...bound));
+        .bind(subscriptionId, customerId, livemode ? 1 : 0, plan, status, observedAt, observedAt, refundedInvoiceId ?? null, ...bound));
       if (claim) {
         sql.push(this.db.prepare(`INSERT OR IGNORE INTO pro_checkout_claims (session_hash, subscription_id, expires_at)
           SELECT ?, subscription_id, ? FROM stripe_subscriptions

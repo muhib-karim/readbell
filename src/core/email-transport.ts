@@ -21,13 +21,54 @@ export interface EmailTransport {
 
 export interface CloudflareSendEmailBinding {
   send(message: {
-    from: string;
+    from: string | { name: string; email: string };
     to: string;
     subject: string;
     html?: string;
     text?: string;
     headers?: Record<string, string>;
   }): Promise<unknown>;
+}
+
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
+  return undefined;
+}
+
+function parseFromAddress(from: string): string | { name: string; email: string } {
+  const match = from.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (!match) return from.replace(/[\r\n]+/g, '').trim();
+  const email = match[2]!.replace(/[\r\n]+/g, '').trim();
+  const name = match[1]!.replace(/[\r\n]+/g, '').replace(/^["']|["']$/g, '').trim();
+  return name ? { name, email } : email;
+}
+
+function encodeSubjectHeader(subject: string): string {
+  const clean = subject.replace(/[\r\n]+/g, ' ');
+  if (/^[\x20-\x7e]*$/.test(clean)) return clean;
+  const bytes = new TextEncoder().encode(clean);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    bin += String.fromCharCode(bytes[i]!);
+  }
+  return `=?UTF-8?B?${btoa(bin)}?=`;
+}
+
+function extractAddressDomain(addr: string): string {
+  const angle = addr.match(/<([^>]+)>/);
+  const clean = (angle ? angle[1]! : addr).replace(/[\r\n]+/g, '').trim();
+  const at = clean.lastIndexOf('@');
+  if (at > 0 && at < clean.length - 1) {
+    return clean.slice(at + 1).replace(/[^a-zA-Z0-9.-]/g, '') || 'readbell.local';
+  }
+  return 'readbell.local';
+}
+
+export function extractAddress(addr: string): string {
+  const match = addr.match(/<([^>]+)>/);
+  return (match ? match[1]! : addr).replace(/[\r\n]+/g, '').trim();
 }
 
 function escapeHtml(text: string): string {
@@ -41,10 +82,14 @@ function escapeHtml(text: string): string {
 
 function buildPlainMime(from: string, msg: OutboundEmail): string {
   const boundary = `rb_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const domain = extractAddressDomain(from);
+  const messageId = `<${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 12)}@${domain}>`;
   const lines = [
-    `From: ${from}`,
-    `To: ${msg.to}`,
-    `Subject: ${msg.subject.replace(/[\r\n]+/g, ' ')}`,
+    `From: ${from.replace(/[\r\n]+/g, ' ')}`,
+    `To: ${msg.to.replace(/[\r\n]+/g, ' ')}`,
+    `Subject: ${encodeSubjectHeader(msg.subject)}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
   ];
   if (msg.headers) {
@@ -61,13 +106,13 @@ function buildPlainMime(from: string, msg: OutboundEmail): string {
     'Content-Type: text/plain; charset=utf-8',
     'Content-Transfer-Encoding: 8bit',
     '',
-    msg.text,
+    msg.text.replace(/\r?\n/g, '\r\n'),
     '',
     `--${boundary}`,
     'Content-Type: text/html; charset=utf-8',
     'Content-Transfer-Encoding: 8bit',
     '',
-    msg.html,
+    msg.html.replace(/\r?\n/g, '\r\n'),
     '',
     `--${boundary}--`,
     ''
@@ -84,7 +129,7 @@ export function createCloudflareEmailTransport(options: {
     async send(msg) {
       try {
         await options.binding.send({
-          from: options.from,
+          from: parseFromAddress(options.from),
           to: msg.to,
           subject: msg.subject,
           html: msg.html,
@@ -111,23 +156,32 @@ export function createResendEmailTransport(options: {
   return {
     provider: 'resend',
     async send(msg) {
-      const res = await fetcher('https://api.resend.com/emails', {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          Authorization: `Bearer ${options.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: options.from,
-          to: [msg.to],
-          subject: msg.subject,
-          html: msg.html,
-          text: msg.text,
-          headers: msg.headers,
-        }),
-      });
-      return { ok: res.ok, status: res.status };
+      try {
+        const res = await fetcher('https://api.resend.com/emails', {
+          method: 'POST',
+          redirect: 'error',
+          signal: timeoutSignal(8000),
+          headers: {
+            Authorization: `Bearer ${options.apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: options.from,
+            to: [msg.to],
+            subject: msg.subject,
+            html: msg.html,
+            text: msg.text,
+            headers: msg.headers,
+          }),
+        });
+        await res.body?.cancel().catch(() => undefined);
+        return { ok: res.ok, status: res.status };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Resend email send failed',
+        };
+      }
     },
   };
 }
@@ -141,28 +195,37 @@ export function createPostmarkEmailTransport(options: {
   return {
     provider: 'postmark',
     async send(msg) {
-      const headers = msg.headers
-        ? Object.entries(msg.headers).map(([Name, Value]) => ({ Name, Value }))
-        : undefined;
-      const res = await fetcher('https://api.postmarkapp.com/email', {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          'X-Postmark-Server-Token': options.apiKey,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          From: options.from,
-          To: msg.to,
-          Subject: msg.subject,
-          HtmlBody: msg.html,
-          TextBody: msg.text,
-          Headers: headers,
-          MessageStream: 'outbound',
-        }),
-      });
-      return { ok: res.ok, status: res.status };
+      try {
+        const headers = msg.headers
+          ? Object.entries(msg.headers).map(([Name, Value]) => ({ Name, Value }))
+          : undefined;
+        const res = await fetcher('https://api.postmarkapp.com/email', {
+          method: 'POST',
+          redirect: 'error',
+          signal: timeoutSignal(8000),
+          headers: {
+            'X-Postmark-Server-Token': options.apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            From: options.from,
+            To: msg.to,
+            Subject: msg.subject,
+            HtmlBody: msg.html,
+            TextBody: msg.text,
+            Headers: headers,
+            MessageStream: 'outbound',
+          }),
+        });
+        await res.body?.cancel().catch(() => undefined);
+        return { ok: res.ok, status: res.status };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Postmark email send failed',
+        };
+      }
     },
   };
 }
@@ -176,29 +239,40 @@ export function createBrevoEmailTransport(options: {
   return {
     provider: 'brevo',
     async send(msg) {
-      const emailMatch = options.from.match(/<([^>]+)>/);
-      const fromEmail = emailMatch ? emailMatch[1]! : options.from;
-      const fromName = emailMatch
-        ? options.from.slice(0, emailMatch.index).trim() || 'readBell'
-        : 'readBell';
-      const res = await fetcher('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        redirect: 'error',
-        headers: {
-          'api-key': options.apiKey,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          sender: { name: fromName, email: fromEmail },
-          to: [{ email: msg.to }],
-          subject: msg.subject,
-          htmlContent: msg.html,
-          textContent: msg.text,
-          headers: msg.headers,
-        }),
-      });
-      return { ok: res.ok, status: res.status };
+      try {
+        const emailMatch = options.from.match(/<([^>]+)>/);
+        const fromEmail = (emailMatch ? emailMatch[1]! : options.from)
+          .replace(/[\r\n]+/g, '')
+          .trim();
+        const fromName = emailMatch
+          ? options.from.slice(0, emailMatch.index).replace(/[\r\n]+/g, '').trim() || 'readBell'
+          : 'readBell';
+        const res = await fetcher('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          redirect: 'error',
+          signal: timeoutSignal(8000),
+          headers: {
+            'api-key': options.apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            sender: { name: fromName, email: fromEmail },
+            to: [{ email: msg.to }],
+            subject: msg.subject,
+            htmlContent: msg.html,
+            textContent: msg.text,
+            headers: msg.headers,
+          }),
+        });
+        await res.body?.cancel().catch(() => undefined);
+        return { ok: res.ok, status: res.status };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Brevo email send failed',
+        };
+      }
     },
   };
 }

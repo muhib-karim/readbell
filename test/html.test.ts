@@ -119,4 +119,41 @@ describe('instrumentEmail', () => {
     expect(result.trackedHtml).toContain('https://example.com/ok');
     expect(result.trackedHtml).toContain('em_ssrf.png');
   });
+
+  it('handles plain-text quotes/punctuation, data-href, &#038;, URL dedup, and >75KB fragments', async () => {
+    let counter = 0;
+    const plain = await instrumentEmail({
+      text: 'See "https://cal.com/me/demo" or visit https://example.com/pricing.',
+      baseUrl: 'https://track.example.org',
+      emailId: 'em_plain',
+      trackClicks: true,
+      registerLink: async () => `lnk_${++counter}`,
+    });
+    expect(plain.trackedLinks.map((l) => l.original_url)).toEqual([
+      'https://cal.com/me/demo',
+      'https://example.com/pricing',
+    ]);
+
+    counter = 0;
+    const html = await instrumentEmail({
+      html: '<div data-href="https://example.com/keep"><a href="https://example.com/dup?a=1&#038;b=2">One</a><a href="https://example.com/dup?a=1&amp;b=2">Two</a></div>',
+      baseUrl: 'https://track.example.org',
+      emailId: 'em_dedup',
+      trackClicks: true,
+      registerLink: async () => `lnk_${++counter}`,
+    });
+    expect(counter).toBe(1);
+    expect(html.trackedHtml).toContain('data-href="https://example.com/keep"');
+    expect(html.trackedLinks[0]!.original_url).toBe('https://example.com/dup?a=1&b=2');
+
+    const frag = `<p>${'a'.repeat(76_000)}</p>`;
+    const bigFrag = await instrumentEmail({
+      html: frag,
+      baseUrl: 'https://track.example.org',
+      emailId: 'em_frag',
+      trackClicks: false,
+      registerLink: async () => 'lnk_x',
+    });
+    expect(bigFrag.trackedHtml.startsWith('<img src="https://track.example.org/a/em_frag.png"')).toBe(true);
+  });
 });

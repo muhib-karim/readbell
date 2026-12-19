@@ -1,24 +1,69 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#C62828" />
     <title>Privacy and terms · readBell</title>
-    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="section">
+    <header class="site-header is-scrolled">
+      <div class="container header-inner">
+        <a class="brand" href="./" aria-label="readBell home">
+          <svg
+            class="brand-mark"
+            width="28"
+            height="28"
+            viewBox="0 0 36 36"
+            fill="none"
+            aria-hidden="true"
+          >
+            <rect
+              x="2"
+              y="6"
+              width="24"
+              height="22"
+              rx="4"
+              stroke="currentColor"
+              stroke-width="2.2"
+            />
+            <path
+              d="M4.5 9.5L14 17.2L23.5 9.5"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <circle cx="27" cy="11" r="6" fill="#C62828" />
+            <path
+              d="M24.6 11.1L26.2 12.7L29.5 9.4"
+              stroke="#FFFFFF"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="brand-wordmark">readBell</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="./">Home</a>
+          <a href="https://readbell.muhibkarim.me/app">Console</a>
+        </nav>
+      </div>
+    </header>
+    <main class="section privacy-doc">
       <div class="container">
-        <p><a href="./">Back to readBell</a> · <a href="https://readbell.muhibkarim.me/app">Live Console</a></p>
         <h1>Privacy and terms</h1>
         <h2>Website analytics</h2>
         <p>The readBell landing page uses <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a> for aggregate traffic and page performance. It does not use tracking cookies or record URL query strings. We do not put this tracker on checkout, the billing return page, the live console, or the API.</p>
         <h2>Hosted tracking &amp; signal honesty</h2>
         <p>Use readBell only for mail you are authorized to send and track. Follow the privacy and notice rules that apply to you and your recipients. Open and click signals are probabilistic estimates, not proof that a person read a message, and the absence of an open signal never proves a message was unread.</p>
-        <p>The hosted service processes the email text or HTML you provide to prepare tracking. It never stores email bodies and does not send your mail. Account-scoped tracking metadata is kept for up to 30 days (pass <code>privacy_mode: true</code> to omit storing subject and recipient hints). Keep your account key private.</p>
+        <p>The hosted service processes the email text or HTML you provide to prepare tracking. It never stores email bodies and does not send your mail. Tracked email and event records expire after 30 days; inactive free accounts expire after 90 days (active Pro accounts do not expire). Pass <code>privacy_mode: true</code> to omit storing subject and recipient hints, and keep your account key private.</p>
         <h2>Notification channels</h2>
-        <p>Email notifications require double opt-in address confirmation and include one-click unsubscribe and per-email mute controls. Custom webhooks require live challenge-response ownership verification before activation.</p>
+        <p>Email notifications require double opt-in address confirmation and include one-click unsubscribe and per-email mute controls. When self-hosting, outbound email alerts require <code>SMTP_*</code> or <code>EMAIL_*</code> configuration; Browser Push in <code>/app</code>, <code>ntfy</code>, Slack, Discord, Telegram, and live-verified webhooks work out of the box. Custom webhooks require live challenge-response ownership verification before activation.</p>
         <h2>Billing</h2>
         <p>Stripe Checkout processes card payments; readBell does not receive your card number. readBell stores the Stripe identifiers and subscription status it needs to grant and manage Pro access. See <a href="https://stripe.com/privacy">Stripe's privacy policy</a> for how Stripe handles payment information.</p>
         <p>readBell Pro costs US$5 per month and renews monthly unless cancelled. Customers can use Stripe's billing portal to update a payment method, view invoices, or schedule cancellation at the end of the current period. Check the amount shown by Stripe before paying.</p>

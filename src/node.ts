@@ -10,30 +10,31 @@ import { createNodeSmtpTransport } from './node-smtp.js';
 
 const cliArgs = new Set(process.argv.slice(1));
 if (cliArgs.has('--version') || cliArgs.has('-v')) {
-  console.log('readBell v0.2.0');
+  console.log('readBell v0.2.1');
   process.exit(0);
 }
 if (cliArgs.has('--help') || cliArgs.has('-h')) {
-  console.log(`readBell v0.2.0 — Email-agnostic read receipts, bot filtering, alerts & Live Console (MCP + REST)
+  console.log(`readBell v0.2.1 — Email-agnostic read receipts, bot filtering, alerts & Live Console (MCP + REST)
 
 Usage:
   readbell [--version | -v] [--help | -h]
 
 Environment variables:
-  PORT                    HTTP port to bind (default: 8787)
-  DATA_DIR                SQLite storage directory (default: ./data)
-  PUBLIC_BASE_URL         External base URL for pixels, links & alert actions
-  SMTP_HOST               SMTP host for outbound email alerts
-  SMTP_PORT               SMTP port (default: 587)
-  SMTP_SECURE             Use implicit TLS ("true" | "false")
-  SMTP_USER / SMTP_PASS   Optional SMTP auth credentials
-  SMTP_FROM               Sender address for alert emails
-  EMAIL_PROVIDER          HTTP email provider (e.g., resend)
-  EMAIL_API_KEY           API key for HTTP email provider
-  EMAIL_FROM              Sender address for HTTP email provider
-  CRON_SECRET             Optional secret protecting POST /v1/cron/check-timeouts
-  READBELL_ACTION_SECRET  Optional HMAC secret for signed mute/unsubscribe links
-  ALLOW_LOCAL_WEBHOOKS    Allow localhost/private webhooks in dev ("true" | "false")`);
+  PORT                      HTTP port to bind (default: 8787)
+  DATA_DIR                  SQLite storage directory (default: ./data)
+  PUBLIC_BASE_URL           External base URL for pixels, links & alert actions
+  SMTP_HOST                 SMTP host for outbound email alerts
+  SMTP_PORT                 SMTP port (default: 587)
+  SMTP_SECURE               Use implicit TLS ("true" | "false")
+  SMTP_ALLOW_INSECURE_AUTH  Allow SMTP auth without TLS ("true" | "false")
+  SMTP_USER / SMTP_PASS     Optional SMTP auth credentials
+  SMTP_FROM                 Sender address for alert emails
+  EMAIL_PROVIDER            HTTP email provider (e.g., resend)
+  EMAIL_API_KEY             API key for HTTP email provider
+  EMAIL_FROM                Sender address for HTTP email provider
+  CRON_SECRET               Optional secret protecting POST /v1/cron/check-timeouts
+  READBELL_ACTION_SECRET    Optional HMAC secret for signed mute/unsubscribe links
+  ALLOW_LOCAL_WEBHOOKS      Allow localhost/private webhooks in dev ("true" | "false")`);
   process.exit(0);
 }
 
@@ -65,6 +66,7 @@ function resolveNodeEmailTransport() {
       host: smtpHost,
       port: Number(process.env.SMTP_PORT ?? '587'),
       secure: process.env.SMTP_SECURE === 'true',
+      allowInsecureAuth: process.env.SMTP_ALLOW_INSECURE_AUTH === 'true',
       username: process.env.SMTP_USER?.trim() || undefined,
       password: process.env.SMTP_PASS?.trim() || undefined,
       from:
@@ -82,7 +84,13 @@ function resolveNodeEmailTransport() {
 
 const actionSecret = resolvePersistentActionSecret();
 const emailTransport = resolveNodeEmailTransport();
-const baseUrl = process.env.PUBLIC_BASE_URL;
+const baseUrl = process.env.PUBLIC_BASE_URL?.trim() || undefined;
+
+if (emailTransport && !baseUrl) {
+  console.warn(
+    'readBell: email transport is configured without PUBLIC_BASE_URL; verification, mute, and unsubscribe links require PUBLIC_BASE_URL.'
+  );
+}
 
 const app = createApp({
   storage,

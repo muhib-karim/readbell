@@ -188,7 +188,7 @@ const SCENARIOS = {
       via: 'direct',
       recipient_hint: 'alice@example.com',
       subject: 'Q3 Proposal',
-      provider_hint: 'proton',
+      provider_hint: 'gmail',
       human_open_count: 1,
     },
   },
