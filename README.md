@@ -11,6 +11,7 @@
   <a href="https://github.com/muhib-karim/readbell/releases/tag/v0.2.1"><img src="https://img.shields.io/github/v/release/muhib-karim/readbell?style=flat-square&color=C62828&label=Release" alt="Latest Release v0.2.1"></a>
   <a href="https://github.com/muhib-karim/readbell/pkgs/container/readbell"><img src="https://img.shields.io/badge/GHCR-amd64%20%7C%20arm64-C62828?style=flat-square&logo=docker&logoColor=white" alt="GHCR Docker Multi-Arch"></a>
   <a href="https://glama.ai/mcp/connectors/me.muhibkarim.readbell/read-bell"><img src="https://img.shields.io/badge/Glama%20MCP-Verified-C62828?style=flat-square" alt="Glama MCP Verified"></a>
+  <a href="https://glama.ai/mcp/servers/muhib-karim/readbell"><img src="https://glama.ai/mcp/servers/muhib-karim/readbell/badges/score.svg" alt="readBell on Glama MCP Servers"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-111827?style=flat-square" alt="MIT License"></a>
   <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee"></a>
 </p>
