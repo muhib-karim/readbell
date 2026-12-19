@@ -41,6 +41,8 @@ jobs:
             os: macos-15-intel
             ext: ""
             archive: tar.gz
+            node_version: "26"
+            sea_mode: builtin
           - target: win32-x64
             os: windows-latest
             ext: ".exe"
@@ -49,10 +51,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 24
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: ${{ matrix.node_version || '24' }}
           cache: "npm"
 
       - name: Resolve release tag
@@ -74,7 +76,27 @@ jobs:
           npm run build:branded-site
           npm run bundle:node
 
+      - name: Build SEA binary via built-in --build-sea (macOS Intel workaround for postject TLS bug)
+        if: matrix.sea_mode == 'builtin'
+        shell: bash
+        run: |
+          mkdir -p stage
+          cat > dist/sea-config.json <<'EOF'
+          {
+            "main": "dist/readbell.cjs",
+            "output": "stage/readbell",
+            "disableExperimentalSEAWarning": true,
+            "useCodeCache": false
+          }
+          EOF
+          node --build-sea dist/sea-config.json
+          chmod +x "stage/readbell"
+          if [[ "${RUNNER_OS}" == "macOS" ]]; then
+            codesign --sign - "stage/readbell"
+          fi
+
       - name: Generate Node 24 SEA blob
+        if: matrix.sea_mode != 'builtin'
         shell: bash
         run: |
           cat > dist/sea-config.json <<'EOF'
@@ -88,7 +110,7 @@ jobs:
           node --experimental-sea-config dist/sea-config.json
 
       - name: Copy Node binary & inject SEA blob (Unix)
-        if: runner.os != 'Windows'
+        if: matrix.sea_mode != 'builtin' && runner.os != 'Windows'
         shell: bash
         run: |
           mkdir -p stage
@@ -106,7 +128,7 @@ jobs:
           fi
 
       - name: Copy Node binary & inject SEA blob (Windows)
-        if: runner.os == 'Windows'
+        if: matrix.sea_mode != 'builtin' && runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path stage | Out-Null
@@ -236,10 +258,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 24
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: ${{ matrix.node_version || '24' }}
           cache: "npm"
 
       - name: Resolve release tag
