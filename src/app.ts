@@ -222,6 +222,7 @@ export function createApp(options: CreateAppOptions) {
   const actionSecret = options.actionSecret?.trim() || undefined;
   const capabilities = {
     email_alerts: Boolean(emailTransport),
+    ...(publicPolicy && emailTransport ? { email_alerts_shared_limits: true } : {}),
     outbound_alerts: !hosted || Boolean(publicPolicy),
     registration_open: !hosted || Boolean(publicPolicy),
     sse_live: !hosted,
@@ -381,9 +382,11 @@ export function createApp(options: CreateAppOptions) {
         if (!sent.ok) {
           await storage.deleteAlertTarget(created.target_id, account.id).catch(() => undefined);
           throw new ServiceError(
-            503,
-            'email_delivery_failed',
-            sent.error ?? 'Failed to send verification email'
+            sent.status === 429 ? 429 : 503,
+            sent.status === 429 ? 'email_delivery_limited' : 'email_delivery_failed',
+            sent.error ?? (sent.status === 429
+              ? 'Email is temporarily rate-limited. Try again later.'
+              : 'Failed to send verification email')
           );
         }
       } catch (err) {
@@ -590,7 +593,7 @@ export function createApp(options: CreateAppOptions) {
 
   app.get('/llms.txt', (c) =>
     c.text(
-      renderLlmsTxt(resolveBaseUrl(c), publicPolicy ? 'public' : hosted ? 'preview' : undefined),
+      renderLlmsTxt(resolveBaseUrl(c), publicPolicy ? 'public' : hosted ? 'preview' : undefined, capabilities.email_alerts),
       200,
       { 'Content-Type': 'text/plain; charset=utf-8' }
     )
@@ -598,7 +601,7 @@ export function createApp(options: CreateAppOptions) {
 
   app.get('/SKILL.md', (c) =>
     c.text(
-      renderSkillMd(resolveBaseUrl(c), publicPolicy ? 'public' : hosted ? 'preview' : undefined),
+      renderSkillMd(resolveBaseUrl(c), publicPolicy ? 'public' : hosted ? 'preview' : undefined, capabilities.email_alerts),
       200,
       { 'Content-Type': 'text/markdown; charset=utf-8' }
     )

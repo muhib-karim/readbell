@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { ServiceError } from './service.js';
 import { hmacSha256Hex, randomId, validatePublicUrl } from './crypto.js';
 import type { FetchLike } from '../types.js';
@@ -302,7 +303,7 @@ export function createHostedPublicPolicy(options: {
       const maxTargets = HOSTED_PLAN_LIMITS[plan].alert;
 
       if (channel === 'email') {
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dest) || dest.length > 254) {
+        if (!z.email().safeParse(dest).success || dest.length > 254) {
           throw new ServiceError(400, 'invalid_destination', 'Valid email address is required');
         }
         return {

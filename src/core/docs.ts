@@ -1,4 +1,4 @@
-export function renderLlmsTxt(baseUrl: string, hosted?: 'preview' | 'public'): string {
+export function renderLlmsTxt(baseUrl: string, hosted?: 'preview' | 'public', emailAlerts = false): string {
   const clean = baseUrl.replace(/\/+$/, '');
   if (hosted === 'public') {
     return `# readBell hosted quickstart (v0.2.1)
@@ -11,7 +11,7 @@ Step-by-step examples: ${clean}/SKILL.md
 1. Register once with \`POST /v1/register\` (\`Content-Type: application/json\`, body \`{"label":"my-agent"}\`), or call the MCP tool \`readbell_register\`. Save the returned \`api_key\` in your private credential store. Send a descriptive \`User-Agent\` header (avoid bare \`Python-urllib\`).
 2. For authenticated REST and MCP requests use \`Authorization: Bearer <api_key>\`. On hosted MCP, do not put the key in tool arguments or the URL.
 3. Wrap an authorized outgoing message for Gmail, Spark, Yahoo, Proton, Outlook, Composio, or SMTP with \`POST /v1/track\` or \`readbell_wrap_email\`. Pass \`text\` or \`html\`, choose \`pixel_mode\`: \`"clean"\` (default 2x2 transparent PNG, avoids 1x1 blockers), \`"signature_badge"\` (visible 16x16 Spark-resilient footer badge), or \`"classic"\` (1x1 GIF). Safe public HTTPS links are rewritten when \`track_clicks: true\`; \`self_open_window_seconds\` defaults to \`5\`. Save \`email_id\` and send \`tracked_html\` as HTML (\`is_html: true\`) through your existing mail provider. readBell does not send email for you.
-4. Configure notifications via \`POST /v1/alerts\`, \`readbell_configure_alerts\`, or \`${clean}/app\`: supports \`ntfy\`, \`slack\`, \`discord\`, \`telegram\`, and verified \`webhook\`. Hosted ntfy delivery is best effort and subject to provider rate limits. The hosted Console polls and can notify while its tab stays open. Email alerts require a configured email transport and are unavailable on the public service.
+4. Configure notifications via \`POST /v1/alerts\`, \`readbell_configure_alerts\`, or \`${clean}/app\`: supports \`ntfy\`, \`slack\`, \`discord\`, \`telegram\`, and verified \`webhook\`. Hosted ntfy delivery is best effort and subject to provider rate limits. The hosted Console polls and can notify while its tab stays open. ${emailAlerts ? 'Email alerts require address confirmation and are subject to shared daily limits; use another channel as a backup.' : 'Email alerts are unavailable on this instance.'}
 5. Manage tracking with all 8 MCP tools: \`readbell_register\`, \`readbell_wrap_email\`, \`readbell_list_emails\` (\`GET /v1/emails\`), \`readbell_get_email_status\` (\`GET /v1/emails/<email_id>\`), \`readbell_list_events\` (\`GET /v1/events\`), \`readbell_configure_alerts\`, \`readbell_mark_replied\` (\`POST /v1/emails/<email_id>/replied\`), and \`readbell_mute_email\` (\`POST /v1/emails/<email_id>/mute\`).
 
 Signal honesty: opens depend on remote image loading (blocked by default in Spark for 1x1 pixels and in Thunderbird/Outlook Classic). \`no_signal_yet\` never means unread, and \`human_likely\` is a probabilistic indicator, not proof a person read the email. Tracked email and event records expire after 30 days; inactive free accounts expire after 90 days (active Pro accounts do not expire).
@@ -64,7 +64,7 @@ Repository: https://github.com/muhib-karim/readbell
 `;
 }
 
-export function renderSkillMd(baseUrl: string, hosted?: 'preview' | 'public'): string {
+export function renderSkillMd(baseUrl: string, hosted?: 'preview' | 'public', emailAlerts = false): string {
   const clean = baseUrl.replace(/\/+$/, '');
   if (hosted === 'public') {
     return `# readBell hosted setup for agents (v0.2.1)
@@ -114,7 +114,7 @@ Send \`tracked_html\` as HTML through your mail provider (\`is_html: true\` when
 
 ## 3. Configure hosted notifications
 
-Use \`${clean}/app\` for open-tab notifications or call \`readbell_configure_alerts\` / \`POST /v1/alerts\`. Email alerts are not available on the public hosted service; a self-hosted instance can provide them with its own email transport.
+Use \`${clean}/app\` for open-tab notifications or call \`readbell_configure_alerts\` / \`POST /v1/alerts\`. ${emailAlerts ? 'Choose `email` and confirm your address through the verification message before sending a test. Hosted email has shared daily limits; use another channel as a backup.' : 'Email alerts are unavailable on this instance; a self-hosted instance can provide them with its own email transport.'}
 - \`ntfy\`, \`slack\`, \`discord\`, \`telegram\`: self-serve preset push channels. Hosted ntfy delivery is best effort and subject to provider rate limits.
 - \`webhook\`: custom HTTPS endpoint verified live via challenge-response (\`POST {"type":"readbell.webhook.verify","challenge":"..."}\` -> HTTP 200 \`{"challenge":"..."}\`).
 

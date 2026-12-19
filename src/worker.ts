@@ -10,6 +10,7 @@ import {
   createHttpEmailTransport,
   type CloudflareSendEmailBinding,
 } from './core/email-transport.js';
+import { boundHostedEmailTransport } from './core/hosted-email.js';
 import { processUnopenedTimeouts } from './core/triggers.js';
 import { D1Adapter } from './db/d1.js';
 import { D1BillingStore } from './db/billing.js';
@@ -59,13 +60,16 @@ function managedPolicy(env: Env, storage: D1Adapter) {
   });
 }
 
-function resolveEmailTransport(env: Env) {
-  return createHttpEmailTransport({
+function resolveEmailTransport(env: Env, storage: D1Adapter, actionSecret: string | undefined) {
+  // Only a configured public deployment can send. Require signed unsubscribe links.
+  if (env.READBELL_PUBLIC_SIGNUP !== 'true' || !actionSecret) return undefined;
+  const transport = createHttpEmailTransport({
     provider: env.EMAIL_PROVIDER,
     apiKey: env.EMAIL_API_KEY,
     from: env.EMAIL_FROM,
     binding: env.EMAIL,
   });
+  return transport && boundHostedEmailTransport(transport, storage, actionSecret);
 }
 
 async function resolveActionSecret(env: Env): Promise<string | undefined> {
@@ -120,8 +124,8 @@ export default {
             new D1BillingStore(env.DB)
           )
         : undefined;
-    const emailTransport = resolveEmailTransport(env);
     const actionSecret = await resolveActionSecret(env);
+    const emailTransport = resolveEmailTransport(env, storage, actionSecret);
     const app = createApp({
       storage,
       baseUrl: env.PUBLIC_BASE_URL,
@@ -152,8 +156,8 @@ export default {
     ctx: ExecutionContext
   ): Promise<void> {
     const storage = new D1Adapter(env.DB, true, env.READBELL_STRIPE_MODE === 'test');
-    const emailTransport = resolveEmailTransport(env);
     const actionSecret = await resolveActionSecret(env);
+    const emailTransport = resolveEmailTransport(env, storage, actionSecret);
     ctx.waitUntil(
       (async () => {
         const now = Date.now();
