@@ -19,7 +19,7 @@ describe('branded landing without API route changes or an Assets binding', () =>
     const landing = Buffer.from(await res.arrayBuffer());
     expect(landing).toEqual(await file('index.html'));
     expect(landing.toString('utf8')).toContain('<link rel="canonical" href="' + branded + '/"');
-    expect(landing.toString('utf8')).toContain('Hosted Pro supports ntfy, Slack, Discord, Telegram, and verified webhooks, but does not include email alerts.');
+    expect(landing.toString('utf8')).toContain('best-effort ntfy delivery, which the external provider can rate-limit. Email alerts are not included.');
     const head = await send('/', { method: 'HEAD', headers: { Accept: html } });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
