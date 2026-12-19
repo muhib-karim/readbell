@@ -25,6 +25,9 @@ function prefersHtml(request: Request): boolean {
 export function brandedSiteResponse(request: Request): Response | undefined {
   const url = new URL(request.url);
   if (url.origin !== origin || (request.method !== 'GET' && request.method !== 'HEAD')) return;
+  if (url.pathname === '/privacy') {
+    return Response.redirect(new URL('/privacy.html', origin).href, 308);
+  }
   if (url.pathname === '/' && !prefersHtml(request)) return;
   if (!Object.hasOwn(siteFiles, url.pathname)) return;
   const asset = siteFiles[url.pathname]!;
