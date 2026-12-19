@@ -313,7 +313,7 @@ export function createMcpHandlers(options: {
           return {
             ...tool,
             description: publicHosted
-              ? `Add, list, test, or delete hosted notifications (ntfy, Slack, Discord, Telegram, and verified webhooks). Hosted ntfy delivery is best effort and subject to provider rate limits. ${emailAlerts ? 'Email alerts require double opt-in.' : 'Email alerts are unavailable on this instance.'}`
+              ? `Add, list, test, or delete hosted notifications (ntfy, Slack, Discord, Telegram, and verified webhooks). Hosted ntfy delivery is best effort and subject to provider rate limits. ${emailAlerts ? 'Email alerts require address confirmation and are subject to shared daily limits.' : 'Email alerts are unavailable on this instance.'}`
               : 'List or remove previous configuration; outbound alerts are disabled in this preview.',
           };
         }
@@ -380,7 +380,7 @@ export function createMcpHandlers(options: {
             version: '0.2.1',
           },
           instructions: publicHosted
-            ? `readBell hosted: bounded signup, channel alerts via ntfy, Slack, Discord, Telegram, and verified webhooks. Hosted ntfy delivery is best effort and subject to provider rate limits. ${emailAlerts ? 'Email alerts require double opt-in.' : 'Email alerts are unavailable on this instance.'} The /app Console polls and can notify while its tab stays open. Authenticate all non-register MCP tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).`
+            ? `readBell hosted: bounded signup, channel alerts via ntfy, Slack, Discord, Telegram, and verified webhooks. Hosted ntfy delivery is best effort and subject to provider rate limits. ${emailAlerts ? 'Email alerts require address confirmation and are subject to shared daily limits.' : 'Email alerts are unavailable on this instance.'} The /app Console polls and can notify while its tab stays open. Authenticate all non-register MCP tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).`
             : hosted
               ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Authenticate tracking tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).'
               : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP (always with is_html: true).',
