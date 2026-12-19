@@ -307,7 +307,8 @@ export const consoleScript = String.raw`(() => {
     const ch = $('alert-channel').value;
     const meta = CHANNEL_META[ch] || CHANNEL_META.ntfy;
     $('alert-dest').placeholder = meta.placeholder;
-    $('alert-dest-hint').textContent = meta.hint;
+    $('alert-dest-hint').textContent = meta.hint + (ch === 'email' && capabilities.email_alerts && capabilities.email_alerts_shared_limits
+      ? ' Hosted email has shared daily limits and messages may be skipped when a limit is reached.' : '');
     $('alert-secret-wrap').hidden = ch !== 'webhook';
   }
 
@@ -341,7 +342,7 @@ export const consoleScript = String.raw`(() => {
     if (emailOpt) {
       if (!capabilities.email_alerts) {
         emailOpt.disabled = true;
-        emailOpt.textContent = 'Email alert (requires server SMTP/email config)';
+        emailOpt.textContent = 'Email alert (unavailable on this instance)';
         if ($('alert-channel').value === 'email') {
           $('alert-channel').value = 'ntfy';
         }
@@ -531,7 +532,7 @@ export const consoleScript = String.raw`(() => {
           try {
             const res = await api('/v1/alerts/' + encodeURIComponent(t.target_id) + '/test', { method: 'POST' });
             $('alert-status').textContent = res.ok
-              ? 'Test notification sent.'
+              ? (t.channel === 'email' ? 'Test email accepted for delivery. Check your inbox and spam folder.' : 'Test notification sent.')
               : ('Test failed: ' + (res.error || ('HTTP ' + (res.status || 'error'))));
             await refreshAlerts();
           } catch (err) {

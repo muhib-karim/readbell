@@ -428,7 +428,7 @@ function validateAlertDestination(
 ): string {
   if (channel === 'email') {
     const clean = destination.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean) || clean.length > 254) {
+    if (!z.email().safeParse(clean).success || clean.length > 254) {
       throw new ServiceError(
         400,
         'invalid_destination',

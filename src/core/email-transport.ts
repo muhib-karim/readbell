@@ -6,6 +6,7 @@ export interface OutboundEmail {
   html: string;
   text: string;
   headers?: Record<string, string>;
+  purpose?: 'verification';
 }
 
 export interface EmailSendResult {
@@ -343,6 +344,7 @@ export function renderVerificationEmail(options: {
     subject,
     text,
     html,
+    purpose: 'verification',
     headers: {
       'Auto-Submitted': 'auto-generated',
     },

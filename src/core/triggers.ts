@@ -126,7 +126,8 @@ async function dispatchTargetsWithControls(
     }
 
     const res = await dispatchAlert(target, payload, dispatchCtx);
-    if (res.skipped) return;
+    // Quotas and provider throttling are temporary, not broken targets.
+    if (res.skipped || (target.channel === 'email' && res.status === 429)) return;
 
     if (res.ok) {
       anyDispatched = true;
