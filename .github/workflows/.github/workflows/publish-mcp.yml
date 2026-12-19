@@ -1,0 +1,50 @@
+name: Publish to Official MCP Registry
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: official-mcp-registry-readbell
+  cancel-in-progress: false
+
+jobs:
+  publish-readbell:
+    if: github.repository == 'muhib-karim/readbell' && github.ref == 'refs/heads/main' && github.actor == 'muhib-karim' && github.triggering_actor == 'muhib-karim'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - name: Check out reviewed manifest
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify the official publisher
+        run: |
+          set -euo pipefail
+          asset=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --output "$asset" "$base/$asset"
+          curl --fail --location --silent --show-error --output "$asset.sigstore.json" "$base/$asset.sigstore.json"
+          cosign verify-blob --bundle "$asset.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$asset"
+          tar -xzf "$asset" mcp-publisher
+      - name: Validate readBell listing
+        run: |
+          set -euo pipefail
+          jq -e '.name == "io.github.muhib-karim/readbell" and .repository.url == "https://github.com/muhib-karim/readbell" and .remotes == [{"type":"streamable-http","url":"https://readbell.muhibkarim.me/mcp"}] and (has("packages") | not)' server.json > "$RUNNER_TEMP/readbell-manifest-check"
+          "$RUNNER_TEMP/mcp-publisher" validate
+      - name: Publish readBell with short-lived GitHub OIDC
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish
