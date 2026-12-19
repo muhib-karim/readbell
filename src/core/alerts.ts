@@ -17,6 +17,49 @@ function timeoutSignal(ms: number): AbortSignal | undefined {
   return undefined;
 }
 
+function truncateText(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, Math.max(0, maxLen - 1))}…`;
+}
+
+function escapeSlackMrkdwn(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('*', '∗');
+}
+
+function formatSlackTargetUrl(rawUrl: string): string {
+  const safe = rawUrl.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  if (/^https?:\/\/[^\s<>]+$/i.test(rawUrl)) {
+    return `<${safe}>`;
+  }
+  return escapeSlackMrkdwn(rawUrl);
+}
+
+function formatSlackSummary(payload: AlertPayload): string {
+  const subject = payload.subject
+    ? `"${escapeSlackMrkdwn(payload.subject)}"`
+    : `email ${escapeSlackMrkdwn(payload.email_id)}`;
+  const recipient = payload.recipient_hint
+    ? ` (${escapeSlackMrkdwn(payload.recipient_hint)})`
+    : '';
+
+  switch (payload.event) {
+    case 'email.opened':
+      return `readBell: ${subject}${recipient} opened [${escapeSlackMrkdwn(payload.confidence)} confidence, ${escapeSlackMrkdwn(payload.device)}, open #${payload.human_open_count}]`;
+    case 'email.link_clicked':
+      return `readBell: Link clicked in ${subject}${recipient}${payload.target_url ? ` -> ${formatSlackTargetUrl(payload.target_url)}` : ''}`;
+    case 'email.hot_interest':
+      return `readBell Hot Interest: ${subject}${recipient} triggered high intent (${payload.human_open_count} opens, ${payload.click_count} clicks)`;
+    case 'email.reopened_after_silence':
+      return `readBell Re-opened: ${subject}${recipient} was re-opened after 24h+ of silence`;
+    case 'email.unopened_timeout':
+      return `readBell Follow-up Due: ${subject}${recipient} has no open or reply recorded yet`;
+  }
+}
+
 export function formatSummaryText(payload: AlertPayload): string {
   const subject = payload.subject ? `"${payload.subject}"` : `email ${payload.email_id}`;
   const recipient = payload.recipient_hint ? ` (${payload.recipient_hint})` : '';
@@ -62,10 +105,12 @@ function parseTelegramDestination(destination: string): {
   if (lastColon <= 0 || lastColon === trimmed.length - 1) {
     throw new Error('Telegram destination must be "<bot_token>:<chat_id>"');
   }
-  return {
-    botToken: trimmed.slice(0, lastColon),
-    chatId: trimmed.slice(lastColon + 1),
-  };
+  const botToken = trimmed.slice(0, lastColon).trim();
+  const chatId = trimmed.slice(lastColon + 1).trim();
+  if (!/^\d+:[A-Za-z0-9_-]+$/.test(botToken)) {
+    throw new Error('Invalid Telegram bot token format');
+  }
+  return { botToken, chatId };
 }
 
 export function shouldDispatchToTarget(
@@ -116,9 +161,10 @@ export async function dispatchAlert(
       const cleanBase = ctx.baseUrl?.replace(/\/+$/, '');
       let muteUrl = payload.mute_url;
       let unsubscribeUrl = payload.unsubscribe_url;
-      if (cleanBase && ctx.actionSecret) {
+      const actionSecret = ctx.actionSecret?.trim();
+      if (cleanBase && actionSecret) {
         if (!muteUrl) {
-          const muteToken = await signActionToken(ctx.actionSecret, {
+          const muteToken = await signActionToken(actionSecret, {
             act: 'mute',
             email_id: payload.email_id,
             account_id: payload.account_id,
@@ -127,7 +173,7 @@ export async function dispatchAlert(
           muteUrl = `${cleanBase}/v1/emails/mute?token=${encodeURIComponent(muteToken)}`;
         }
         if (!unsubscribeUrl) {
-          const unsubToken = await signActionToken(ctx.actionSecret, {
+          const unsubToken = await signActionToken(actionSecret, {
             act: 'unsub',
             target_id: target.id,
             account_id: payload.account_id,
@@ -165,6 +211,7 @@ export async function dispatchAlert(
         headers,
         body,
       });
+      await res.body?.cancel().catch(() => undefined);
       return { ok: res.ok, status: res.status };
     }
 
@@ -173,7 +220,7 @@ export async function dispatchAlert(
     if (target.channel === 'telegram') {
       const { botToken, chatId } = parseTelegramDestination(target.destination);
       const res = await fetcher(
-        `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`,
+        `https://api.telegram.org/bot${botToken}/sendMessage`,
         {
           method: 'POST',
           redirect: 'error',
@@ -186,6 +233,7 @@ export async function dispatchAlert(
           }),
         }
       );
+      await res.body?.cancel().catch(() => undefined);
       return { ok: res.ok, status: res.status };
     }
 
@@ -208,6 +256,7 @@ export async function dispatchAlert(
         },
         body: summary,
       });
+      await res.body?.cancel().catch(() => undefined);
       return { ok: res.ok, status: res.status };
     }
 
@@ -218,12 +267,12 @@ export async function dispatchAlert(
         signal: timeoutSignal(5000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          content: summary,
+          content: truncateText(summary, 1900),
           allowed_mentions: { parse: [] },
           embeds: [
             {
               title: `readBell · ${payload.event}`,
-              description: summary,
+              description: truncateText(summary, 4000),
               color: 0xc62828,
               fields: [
                 {
@@ -241,10 +290,13 @@ export async function dispatchAlert(
           ],
         }),
       });
+      await res.body?.cancel().catch(() => undefined);
       return { ok: res.ok, status: res.status };
     }
 
     if (target.channel === 'slack') {
+      const slackSummary = formatSlackSummary(payload);
+      const safeReason = escapeSlackMrkdwn(payload.reason);
       const res = await fetcher(target.destination, {
         method: 'POST',
         redirect: 'error',
@@ -255,20 +307,21 @@ export async function dispatchAlert(
           blocks: [
             {
               type: 'section',
-              text: { type: 'mrkdwn', text: `*${summary}*` },
+              text: { type: 'mrkdwn', text: `*${slackSummary}*` },
             },
             {
               type: 'context',
               elements: [
                 {
                   type: 'mrkdwn',
-                  text: `Signal: \`${payload.classification}\` (${payload.confidence}) · ${payload.human_open_count} opens · ${payload.click_count} clicks`,
+                  text: `Signal: \`${escapeSlackMrkdwn(payload.classification)}\` (${escapeSlackMrkdwn(payload.confidence)}) · ${payload.human_open_count} opens · ${payload.click_count} clicks · ${safeReason}`,
                 },
               ],
             },
           ],
         }),
       });
+      await res.body?.cancel().catch(() => undefined);
       return { ok: res.ok, status: res.status };
     }
 

@@ -33,6 +33,10 @@ export function brandedSiteResponse(request: Request): Response | undefined {
     'Cache-Control': url.pathname === '/' ? 'no-store' : 'public, max-age=300',
     'X-Content-Type-Options': 'nosniff',
   });
+  if (url.pathname === '/' || url.pathname === '/privacy.html') {
+    headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    headers.set('X-Frame-Options', 'DENY');
+  }
   if (url.pathname === '/') headers.set('Vary', 'Accept');
   const body = request.method === 'HEAD' ? null : asset.encoding === 'base64'
     ? Uint8Array.from(atob(asset.body), (char) => char.charCodeAt(0)) : asset.body;

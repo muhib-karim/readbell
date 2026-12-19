@@ -45,6 +45,7 @@ export class D1Adapter implements StorageAdapter {
   async purgeHostedData(now: number): Promise<void> {
     if (!this.managed) return;
     const mailCutoff = now - 30 * 86_400_000;
+    const linkCutoff = now - 90 * 86_400_000;
     const acctCutoff = now - 90 * 86_400_000;
     const batch = 100;
     const tables = [
@@ -62,7 +63,7 @@ export class D1Adapter implements StorageAdapter {
         .prepare(
           'DELETE FROM links WHERE email_id IN (SELECT id FROM emails WHERE created_at < ? ORDER BY created_at LIMIT ?)'
         )
-        .bind(mailCutoff, batch),
+        .bind(linkCutoff, batch),
       this.db
         .prepare(
           'DELETE FROM emails WHERE id IN (SELECT emails.id FROM emails WHERE emails.created_at < ? AND NOT EXISTS (SELECT 1 FROM events WHERE events.email_id = emails.id) AND NOT EXISTS (SELECT 1 FROM links WHERE links.email_id = emails.id) ORDER BY emails.created_at LIMIT ?)'
@@ -74,9 +75,11 @@ export class D1Adapter implements StorageAdapter {
             `DELETE FROM ${table} WHERE ${table === 'accounts' ? 'id' : 'account_id'} IN (
               SELECT a.id FROM accounts a LEFT JOIN stripe_subscriptions s ON s.account_id = a.id
               WHERE NOT (COALESCE(s.plan, 'free') = 'pro' AND (s.livemode = 1 OR ? = 1))
-                AND MAX(a.created_at, COALESCE(s.plan_updated_at, 0)) < ? ORDER BY a.created_at LIMIT ?)`
+                AND MAX(a.created_at, COALESCE(s.plan_updated_at, 0)) < ?
+                AND NOT EXISTS (SELECT 1 FROM emails e WHERE e.account_id = a.id AND e.created_at >= ?)
+              ORDER BY a.created_at, a.id LIMIT ?)`
           )
-          .bind(this.sandboxBilling ? 1 : 0, acctCutoff, batch)
+          .bind(this.sandboxBilling ? 1 : 0, acctCutoff, mailCutoff, batch)
       ),
       this.db
         .prepare(
@@ -139,10 +142,11 @@ export class D1Adapter implements StorageAdapter {
           id, account_id, recipient_hint, subject, provider_hint,
           track_clicks, unopened_timeout_hours, created_at,
           first_human_open_at, last_human_open_at,
-          human_open_count, total_open_count, click_count, human_click_count,
+          human_open_count, total_open_count, proxy_open_count,
+          click_count, human_click_count,
           hot_interest_notified, unopened_timeout_notified, replied_at,
-          muted, last_alerted_at, pixel_mode
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          muted, last_alerted_at, pixel_mode, self_open_window_sec
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         email.id,
@@ -157,6 +161,7 @@ export class D1Adapter implements StorageAdapter {
         email.last_human_open_at ?? null,
         email.human_open_count,
         email.total_open_count,
+        email.proxy_open_count ?? 0,
         email.click_count,
         email.human_click_count,
         email.hot_interest_notified,
@@ -164,7 +169,8 @@ export class D1Adapter implements StorageAdapter {
         email.replied_at ?? null,
         email.muted,
         email.last_alerted_at ?? null,
-        email.pixel_mode
+        email.pixel_mode,
+        email.self_open_window_sec ?? 5
       )
       .run();
   }
@@ -196,6 +202,7 @@ export class D1Adapter implements StorageAdapter {
       last_human_open_at?: number | null;
       human_open_count?: number;
       total_open_count?: number;
+      proxy_open_count?: number;
       click_count?: number;
       human_click_count?: number;
       hot_interest_notified?: number;
@@ -223,6 +230,10 @@ export class D1Adapter implements StorageAdapter {
     if ('total_open_count' in patch && patch.total_open_count !== undefined) {
       sets.push('total_open_count = ?');
       values.push(patch.total_open_count);
+    }
+    if ('proxy_open_count' in patch && patch.proxy_open_count !== undefined) {
+      sets.push('proxy_open_count = ?');
+      values.push(patch.proxy_open_count);
     }
     if ('click_count' in patch && patch.click_count !== undefined) {
       sets.push('click_count = ?');
@@ -263,6 +274,65 @@ export class D1Adapter implements StorageAdapter {
       .prepare(`UPDATE emails SET ${sets.join(', ')} WHERE id = ?`)
       .bind(...values)
       .run();
+  }
+
+  async recordEmailOpenCounters(
+    emailId: string,
+    opts: { isHuman: boolean; isProxyPrefetch: boolean; nowMs: number }
+  ): Promise<EmailRecord | null> {
+    const h = opts.isHuman ? 1 : 0;
+    const p = opts.isProxyPrefetch ? 1 : 0;
+    await this.db
+      .prepare(
+        `UPDATE emails SET
+          total_open_count = total_open_count + 1,
+          human_open_count = human_open_count + ?,
+          proxy_open_count = proxy_open_count + ?,
+          first_human_open_at = CASE WHEN ? = 1 AND first_human_open_at IS NULL THEN ? ELSE first_human_open_at END,
+          last_human_open_at = CASE WHEN ? = 1 THEN ? ELSE last_human_open_at END
+         WHERE id = ?`
+      )
+      .bind(h, p, h, opts.nowMs, h, opts.nowMs, emailId)
+      .run();
+    return this.getEmailById(emailId);
+  }
+
+  async recordEmailClickCounters(
+    emailId: string,
+    opts: { isHuman: boolean }
+  ): Promise<EmailRecord | null> {
+    const h = opts.isHuman ? 1 : 0;
+    await this.db
+      .prepare(
+        `UPDATE emails SET
+          click_count = click_count + 1,
+          human_click_count = human_click_count + ?
+         WHERE id = ?`
+      )
+      .bind(h, emailId)
+      .run();
+    return this.getEmailById(emailId);
+  }
+
+  async claimHotInterest(emailId: string): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE emails SET hot_interest_notified = 1 WHERE id = ? AND hot_interest_notified = 0`
+      )
+      .bind(emailId)
+      .run();
+    return Number(res.meta?.changes ?? 0) === 1;
+  }
+
+  async claimUnopenedTimeout(emailId: string): Promise<boolean> {
+    const res = await this.db
+      .prepare(
+        `UPDATE emails SET unopened_timeout_notified = 1
+         WHERE id = ? AND unopened_timeout_notified = 0 AND replied_at IS NULL AND human_open_count = 0 AND human_click_count = 0`
+      )
+      .bind(emailId)
+      .run();
+    return Number(res.meta?.changes ?? 0) === 1;
   }
 
   async findDueUnopenedEmails(nowMs: number, limit = 100): Promise<EmailRecord[]> {
@@ -308,7 +378,7 @@ export class D1Adapter implements StorageAdapter {
       .prepare(
         `SELECT links.* FROM links JOIN emails ON emails.id = links.email_id WHERE links.id = ? AND emails.created_at >= ? LIMIT 1`
       )
-      .bind(id, this.cutoff())
+      .bind(id, this.cutoff(90))
       .first<LinkRecord>();
     return row ?? null;
   }
@@ -551,11 +621,16 @@ export class D1Adapter implements StorageAdapter {
       .run();
   }
 
-  async disableAlertTargetById(id: string): Promise<boolean> {
-    const res = await this.db
-      .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ?`)
-      .bind(id)
-      .run();
+  async disableAlertTargetById(id: string, accountId?: string): Promise<boolean> {
+    const res = accountId
+      ? await this.db
+          .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ? AND account_id = ?`)
+          .bind(id, accountId)
+          .run()
+      : await this.db
+          .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ?`)
+          .bind(id)
+          .run();
     return Number(res.meta?.changes ?? 0) > 0;
   }
 

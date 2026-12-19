@@ -813,8 +813,48 @@ tbody tr:last-child td {
   text-wrap: pretty;
 }
 
+.visual-frame {
+  margin: 24px 0 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.visual-frame img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
 .host-col > a {
   margin-top: auto;
+}
+
+.plan-actions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.privacy-doc h1 {
+  font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+  margin-bottom: 16px;
+}
+
+.privacy-doc h2 {
+  margin-top: 28px;
+  margin-bottom: 8px;
+}
+
+.privacy-doc p {
+  margin: 0 0 12px;
+  max-width: 68ch;
+  color: var(--muted);
 }
 
 .plan-head {

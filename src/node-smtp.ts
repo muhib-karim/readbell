@@ -15,12 +15,25 @@ export interface SmtpConfig {
   password?: string;
   from: string;
   timeoutMs?: number;
+  allowInsecureAuth?: boolean;
 }
 
 function readSmtpResponse(socket: net.Socket | tls.TLSSocket): Promise<{ code: number; lines: string[] }> {
   return new Promise((resolve, reject) => {
     let buffer = '';
+    let settled = false;
     const lines: string[] = [];
+    const finish = (err?: Error, res?: { code: number; lines: string[] }) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (err) {
+        socket.destroy();
+        reject(err);
+      } else if (res) {
+        resolve(res);
+      }
+    };
     const onData = (chunk: Buffer) => {
       buffer += chunk.toString('utf8');
       while (true) {
@@ -30,28 +43,27 @@ function readSmtpResponse(socket: net.Socket | tls.TLSSocket): Promise<{ code: n
         buffer = buffer.slice(nl + 1);
         lines.push(line);
         if (/^\d{3} /.test(line)) {
-          cleanup();
-          resolve({ code: Number(line.slice(0, 3)), lines });
+          finish(undefined, { code: Number(line.slice(0, 3)), lines });
           return;
         }
       }
     };
-    const onErr = (err: Error) => {
-      cleanup();
-      reject(err);
-    };
-    const onTimeout = () => {
-      cleanup();
-      reject(new Error('SMTP socket timeout'));
-    };
+    const onErr = (err: Error) => finish(err);
+    const onTimeout = () => finish(new Error('SMTP socket timeout'));
+    const onClose = () => finish(new Error('SMTP socket closed before response completed'));
+    const onEnd = () => finish(new Error('SMTP socket ended before response completed'));
     const cleanup = () => {
       socket.off('data', onData);
       socket.off('error', onErr);
       socket.off('timeout', onTimeout);
+      socket.off('close', onClose);
+      socket.off('end', onEnd);
     };
     socket.on('data', onData);
     socket.on('error', onErr);
     socket.on('timeout', onTimeout);
+    socket.on('close', onClose);
+    socket.on('end', onEnd);
   });
 }
 
@@ -71,7 +83,56 @@ async function cmd(
 
 function extractAddress(addr: string): string {
   const match = addr.match(/<([^>]+)>/);
-  return (match ? match[1]! : addr).trim();
+  return (match ? match[1]! : addr).replace(/[\r\n]+/g, '').trim();
+}
+
+function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    normalized === '127.0.0.1' ||
+    normalized === 'localhost' ||
+    normalized === '::1'
+  );
+}
+
+function waitForSocketEvent(
+  s: net.Socket | tls.TLSSocket,
+  readyEvent: 'connect' | 'secureConnect',
+  timeoutMs: number
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      s.off(readyEvent, onReady);
+      s.off('error', onError);
+      s.off('timeout', onTimeout);
+      s.off('close', onClose);
+      s.off('end', onEnd);
+    };
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      s.destroy();
+      reject(err);
+    };
+    const onReady = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const onError = (err: Error) => fail(err);
+    const onTimeout = () => fail(new Error(`SMTP ${readyEvent} timeout`));
+    const onClose = () => fail(new Error(`SMTP socket closed during ${readyEvent}`));
+    const onEnd = () => fail(new Error(`SMTP socket ended during ${readyEvent}`));
+    s.setTimeout(timeoutMs);
+    s.once(readyEvent, onReady);
+    s.once('error', onError);
+    s.once('timeout', onTimeout);
+    s.once('close', onClose);
+    s.once('end', onEnd);
+  });
 }
 
 export function createNodeSmtpTransport(config: SmtpConfig): EmailTransport {
@@ -80,18 +141,13 @@ export function createNodeSmtpTransport(config: SmtpConfig): EmailTransport {
     provider: 'smtp',
     async send(msg: OutboundEmail): Promise<EmailSendResult> {
       let socket: net.Socket | tls.TLSSocket | null = null;
+      let isTls = Boolean(config.secure);
       try {
-        socket = await new Promise<net.Socket | tls.TLSSocket>((resolve, reject) => {
-          const s = config.secure
-            ? tls.connect({ host: config.host, port: config.port, servername: config.host })
-            : net.connect({ host: config.host, port: config.port });
-          s.setTimeout(timeoutMs);
-          s.once('error', reject);
-          s.once(config.secure ? 'secureConnect' : 'connect', () => {
-            s.off('error', reject);
-            resolve(s);
-          });
-        });
+        const s = config.secure
+          ? tls.connect({ host: config.host, port: config.port, servername: config.host })
+          : net.connect({ host: config.host, port: config.port });
+        socket = s;
+        await waitForSocketEvent(s, config.secure ? 'secureConnect' : 'connect', timeoutMs);
 
         const greet = await readSmtpResponse(socket);
         if (greet.code !== 220) {
@@ -104,19 +160,19 @@ export function createNodeSmtpTransport(config: SmtpConfig): EmailTransport {
         if (!config.secure && caps.includes('STARTTLS') && socket instanceof net.Socket) {
           await cmd(socket, 'STARTTLS', [220]);
           const plain = socket;
-          socket = await new Promise<tls.TLSSocket>((resolve, reject) => {
-            const tlsSock = tls.connect({ socket: plain, servername: config.host });
-            tlsSock.setTimeout(timeoutMs);
-            tlsSock.once('error', reject);
-            tlsSock.once('secureConnect', () => {
-              tlsSock.off('error', reject);
-              resolve(tlsSock);
-            });
-          });
+          const tlsSock = tls.connect({ socket: plain, servername: config.host });
+          socket = tlsSock;
+          await waitForSocketEvent(tlsSock, 'secureConnect', timeoutMs);
+          isTls = true;
           await cmd(socket, 'EHLO readbell.local', [250]);
         }
 
         if (config.username && config.password) {
+          if (!isTls && !config.allowInsecureAuth && !isLoopbackHost(config.host)) {
+            throw new Error(
+              'Refusing SMTP AUTH PLAIN over unencrypted connection (enable TLS/STARTTLS or set allowInsecureAuth: true)'
+            );
+          }
           const authToken = Buffer.from(`\0${config.username}\0${config.password}`, 'utf8').toString('base64');
           await cmd(socket, `AUTH PLAIN ${authToken}`, [235]);
         }
@@ -126,6 +182,7 @@ export function createNodeSmtpTransport(config: SmtpConfig): EmailTransport {
         await cmd(socket, 'DATA', [354]);
 
         const mime = buildPlainMime(config.from, msg)
+          .replace(/\r?\n/g, '\r\n')
           .split('\r\n')
           .map((line) => (line.startsWith('.') ? `.${line}` : line))
           .join('\r\n');

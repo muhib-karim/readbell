@@ -41,12 +41,12 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     return { res, json: (await res.json()) as Record<string, any> };
   }
 
-  it('exposes GET /mcp metadata, initialize, and 7 tools/list', async () => {
+  it('exposes GET /mcp metadata, initialize, and 8 tools/list', async () => {
     const meta = await app.request('/mcp');
     expect(meta.status).toBe(200);
     expect(await meta.json()).toMatchObject({
       name: 'readbell',
-      version: '0.2.0',
+      version: '0.2.1',
       protocol: 'mcp-streamable-http',
     });
 
@@ -56,7 +56,7 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       method: 'initialize',
       params: { protocolVersion: '2025-03-26' },
     });
-    expect(init.json.result.serverInfo).toEqual({ name: 'readbell', version: '0.2.0' });
+    expect(init.json.result.serverInfo).toEqual({ name: 'readbell', version: '0.2.1' });
 
     const listed = await mcpCall({
       jsonrpc: '2.0',
@@ -67,12 +67,23 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     expect(toolNames).toEqual([
       'readbell_register',
       'readbell_wrap_email',
+      'readbell_list_emails',
       'readbell_get_email_status',
       'readbell_list_events',
       'readbell_configure_alerts',
       'readbell_mark_replied',
       'readbell_mute_email',
     ]);
+
+    // GET /mcp requesting text/event-stream returns 405; arbitrary notifications/* return 202
+    const sseReq = await app.request('/mcp', { headers: { Accept: 'text/event-stream' } });
+    expect(sseReq.status).toBe(405);
+    const notifRes = await app.request('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: {} }),
+    });
+    expect(notifRes.status).toBe(202);
   });
 
   it('supports zero-auth register and all authenticated tool auth modes, pixel modes, test alert, and mute', async () => {

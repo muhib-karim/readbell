@@ -55,6 +55,7 @@ export interface EmailRecord {
   last_human_open_at: number | null;
   human_open_count: number;
   total_open_count: number;
+  proxy_open_count: number;
   click_count: number;
   human_click_count: number;
   hot_interest_notified: number;
@@ -63,6 +64,7 @@ export interface EmailRecord {
   muted: number;
   last_alerted_at: number | null;
   pixel_mode: PixelMode;
+  self_open_window_sec: number;
 }
 
 export interface LinkRecord {

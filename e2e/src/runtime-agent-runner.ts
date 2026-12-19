@@ -370,8 +370,8 @@ async function main() {
           method: 'tools/list',
         }).then((r) => r.json()) as { result: { tools: Array<{ name: string }> } };
         snapshot.mcp_tools = listRes.result.tools.map((t) => t.name).sort();
-        if (snapshot.mcp_tools.length !== 7) {
-          throw new Error(`Expected 7 MCP tools, got ${snapshot.mcp_tools.length}`);
+        if (snapshot.mcp_tools.length !== 8 || !snapshot.mcp_tools.includes('readbell_list_emails')) {
+          throw new Error(`Expected 8 MCP tools including readbell_list_emails, got ${snapshot.mcp_tools.length} (${snapshot.mcp_tools.join(', ')})`);
         }
 
         const wrapMcp = await mcpPost(

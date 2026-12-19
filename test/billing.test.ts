@@ -78,7 +78,7 @@ describe('hosted Stripe subscription fulfillment', () => {
     sessionCurrency='usd'; sessionSubtotal=500; currencyConversion=undefined;
     chargeRefunded=false; chargeAmountRefunded=0; latestInvoiceId='in_fixture'; provider.mockClear();
     db=new DatabaseSync(':memory:'); db.exec('PRAGMA foreign_keys=ON');
-    for (const path of ['0001_init.sql','0002_hosted_controls.sql','0003_pro_billing.sql','0004_notifications_and_tracking.sql']) db.exec(readFileSync(new URL(`../migrations/${path}`,import.meta.url),'utf8'));
+    for (const path of ['0001_init.sql','0002_hosted_controls.sql','0003_pro_billing.sql','0004_notifications_and_tracking.sql','0005_atomic_and_proxy_tracking.sql']) db.exec(readFileSync(new URL(`../migrations/${path}`,import.meta.url),'utf8'));
     const d1=bindD1(db); billingStore=new D1BillingStore(d1); adapter=new D1Adapter(d1,true,true);
   });
   afterEach(()=>db.close());
@@ -262,6 +262,51 @@ describe('hosted Stripe subscription fulfillment', () => {
     chargeAmountRefunded = 500;
     now += 1000;
     await billing.webhook(await webhook('refund.created', 'evt_full_refund', { id: 're_fixture', charge: 'ch_fixture' }));
+    expect(await adapter.getHostedPlan(id)).toBe('free');
+
+    // Subsequent customer.subscription.updated or claim on the refunded latest invoice MUST NOT re-upgrade to Pro
+    now += 1000;
+    await billing.webhook(await webhook('customer.subscription.updated', 'evt_post_refund_sync', { id: subscription }));
+    expect(await adapter.getHostedPlan(id)).toBe('free');
+    await expect(billing.claim(claim())).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('resolves refunded invoice via /v1/invoice_payments on Stripe API >= 2025-03-31.basil (no charge.invoice)', async () => {
+    const basilFetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname === `/v1/checkout/sessions/${paid}`) {
+        return Response.json({
+          id: paid, payment_link: paymentLink, livemode: false, mode: 'subscription',
+          currency: 'usd', amount_subtotal: 500, line_items: items(),
+          status: 'complete', payment_status: 'paid', created: Math.floor(date / 1000),
+          subscription: current(), customer,
+        });
+      }
+      if (url.pathname === `/v1/subscriptions/${subscription}`) return Response.json(current());
+      if (url.pathname === `/v1/charges/ch_basil`) {
+        return Response.json({
+          id: 'ch_basil', refunded: true, amount: 500, amount_refunded: 500,
+          payment_intent: 'pi_basil',
+        });
+      }
+      if (url.pathname === '/v1/invoice_payments') {
+        expect(url.searchParams.get('payment[payment_intent]')).toBe('pi_basil');
+        return Response.json({ data: [{ invoice: 'in_fixture' }] });
+      }
+      if (url.pathname === `/v1/invoices/in_fixture`) {
+        return Response.json({
+          id: 'in_fixture',
+          parent: { subscription_details: { subscription } },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const billing = createStripeBilling(fixture, billingStore, { fetcher: basilFetcher, now: () => now })!;
+    const { account_id: id } = await billing.claim(claim());
+    expect(await adapter.getHostedPlan(id)).toBe('pro');
+
+    now += 1000;
+    await billing.webhook(await webhook('charge.refunded', 'evt_basil_refund', { id: 'ch_basil' }));
     expect(await adapter.getHostedPlan(id)).toBe('free');
   });
 });

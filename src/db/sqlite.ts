@@ -7,13 +7,16 @@ import type {
   LinkRecord,
 } from '../types.js';
 import type { ListEventsOptions, StorageAdapter } from './adapter.js';
-import { INIT_SCHEMA_STATEMENTS } from './schema.js';
+import { ServiceError } from '../core/service.js';
+import { INIT_INDEX_STATEMENTS, INIT_TABLE_STATEMENTS } from './schema.js';
 
 const UPGRADE_ALTERS: readonly string[] = [
   `ALTER TABLE emails ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE emails ADD COLUMN last_alerted_at INTEGER`,
   `ALTER TABLE emails ADD COLUMN pixel_mode TEXT NOT NULL DEFAULT 'clean'`,
   `ALTER TABLE emails ADD COLUMN human_click_count INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE emails ADD COLUMN proxy_open_count INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE emails ADD COLUMN self_open_window_sec INTEGER NOT NULL DEFAULT 5`,
   `ALTER TABLE alert_targets ADD COLUMN verified INTEGER NOT NULL DEFAULT 1`,
   `ALTER TABLE alert_targets ADD COLUMN verification_token_hash TEXT`,
   `ALTER TABLE alert_targets ADD COLUMN verification_expires_at INTEGER`,
@@ -32,7 +35,7 @@ export class SqliteAdapter implements StorageAdapter {
       this.db.exec('PRAGMA journal_mode = WAL;');
     }
     this.db.exec('PRAGMA busy_timeout = 5000;');
-    for (const stmt of INIT_SCHEMA_STATEMENTS) {
+    for (const stmt of INIT_TABLE_STATEMENTS) {
       this.db.exec(stmt);
     }
     for (const alter of UPGRADE_ALTERS) {
@@ -42,12 +45,9 @@ export class SqliteAdapter implements StorageAdapter {
         if (!String(err).includes('duplicate column')) throw err;
       }
     }
-    this.db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_alert_targets_verify ON alert_targets(verification_token_hash)`
-    );
-    this.db.exec(
-      `CREATE INDEX IF NOT EXISTS idx_events_click_burst ON events(email_id, event_type, ip_hash, created_at)`
-    );
+    for (const stmt of INIT_INDEX_STATEMENTS) {
+      this.db.exec(stmt);
+    }
   }
 
   close(): void {
@@ -86,10 +86,11 @@ export class SqliteAdapter implements StorageAdapter {
           id, account_id, recipient_hint, subject, provider_hint,
           track_clicks, unopened_timeout_hours, created_at,
           first_human_open_at, last_human_open_at,
-          human_open_count, total_open_count, click_count, human_click_count,
+          human_open_count, total_open_count, proxy_open_count,
+          click_count, human_click_count,
           hot_interest_notified, unopened_timeout_notified, replied_at,
-          muted, last_alerted_at, pixel_mode
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          muted, last_alerted_at, pixel_mode, self_open_window_sec
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         email.id,
@@ -104,6 +105,7 @@ export class SqliteAdapter implements StorageAdapter {
         email.last_human_open_at ?? null,
         email.human_open_count,
         email.total_open_count,
+        email.proxy_open_count ?? 0,
         email.click_count,
         email.human_click_count,
         email.hot_interest_notified,
@@ -111,7 +113,8 @@ export class SqliteAdapter implements StorageAdapter {
         email.replied_at ?? null,
         email.muted,
         email.last_alerted_at ?? null,
-        email.pixel_mode
+        email.pixel_mode,
+        email.self_open_window_sec ?? 5
       );
   }
 
@@ -139,6 +142,7 @@ export class SqliteAdapter implements StorageAdapter {
       last_human_open_at?: number | null;
       human_open_count?: number;
       total_open_count?: number;
+      proxy_open_count?: number;
       click_count?: number;
       human_click_count?: number;
       hot_interest_notified?: number;
@@ -166,6 +170,10 @@ export class SqliteAdapter implements StorageAdapter {
     if ('total_open_count' in patch && patch.total_open_count !== undefined) {
       sets.push('total_open_count = ?');
       values.push(patch.total_open_count);
+    }
+    if ('proxy_open_count' in patch && patch.proxy_open_count !== undefined) {
+      sets.push('proxy_open_count = ?');
+      values.push(patch.proxy_open_count);
     }
     if ('click_count' in patch && patch.click_count !== undefined) {
       sets.push('click_count = ?');
@@ -205,6 +213,61 @@ export class SqliteAdapter implements StorageAdapter {
     this.db
       .prepare(`UPDATE emails SET ${sets.join(', ')} WHERE id = ?`)
       .run(...values);
+  }
+
+  async recordEmailOpenCounters(
+    emailId: string,
+    opts: { isHuman: boolean; isProxyPrefetch: boolean; nowMs: number }
+  ): Promise<EmailRecord | null> {
+    const h = opts.isHuman ? 1 : 0;
+    const p = opts.isProxyPrefetch ? 1 : 0;
+    this.db
+      .prepare(
+        `UPDATE emails SET
+          total_open_count = total_open_count + 1,
+          human_open_count = human_open_count + ?,
+          proxy_open_count = proxy_open_count + ?,
+          first_human_open_at = CASE WHEN ? = 1 AND first_human_open_at IS NULL THEN ? ELSE first_human_open_at END,
+          last_human_open_at = CASE WHEN ? = 1 THEN ? ELSE last_human_open_at END
+         WHERE id = ?`
+      )
+      .run(h, p, h, opts.nowMs, h, opts.nowMs, emailId);
+    return this.getEmailById(emailId);
+  }
+
+  async recordEmailClickCounters(
+    emailId: string,
+    opts: { isHuman: boolean }
+  ): Promise<EmailRecord | null> {
+    const h = opts.isHuman ? 1 : 0;
+    this.db
+      .prepare(
+        `UPDATE emails SET
+          click_count = click_count + 1,
+          human_click_count = human_click_count + ?
+         WHERE id = ?`
+      )
+      .run(h, emailId);
+    return this.getEmailById(emailId);
+  }
+
+  async claimHotInterest(emailId: string): Promise<boolean> {
+    const res = this.db
+      .prepare(
+        `UPDATE emails SET hot_interest_notified = 1 WHERE id = ? AND hot_interest_notified = 0`
+      )
+      .run(emailId);
+    return Number(res.changes ?? 0) === 1;
+  }
+
+  async claimUnopenedTimeout(emailId: string): Promise<boolean> {
+    const res = this.db
+      .prepare(
+        `UPDATE emails SET unopened_timeout_notified = 1
+         WHERE id = ? AND unopened_timeout_notified = 0 AND replied_at IS NULL AND human_open_count = 0 AND human_click_count = 0`
+      )
+      .run(emailId);
+    return Number(res.changes ?? 0) === 1;
   }
 
   async findDueUnopenedEmails(nowMs: number, limit = 100): Promise<EmailRecord[]> {
@@ -346,15 +409,17 @@ export class SqliteAdapter implements StorageAdapter {
     return Number(row?.cnt ?? 0);
   }
 
-  async createAlertTarget(target: AlertTargetRecord): Promise<void> {
-    this.db
+  async createAlertTarget(target: AlertTargetRecord, maxTargets = 25): Promise<void> {
+    const res = this.db
       .prepare(
         `INSERT INTO alert_targets (
           id, account_id, channel, destination, secret,
           human_only, events_json, enabled, created_at,
           verified, verification_token_hash, verification_expires_at,
           cooldown_minutes, consecutive_failures, last_error, last_delivered_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM alert_targets WHERE account_id = ?) < ?
+           AND NOT EXISTS (SELECT 1 FROM alert_targets WHERE account_id = ? AND channel = ? AND destination = ?)`
       )
       .run(
         target.id,
@@ -372,8 +437,20 @@ export class SqliteAdapter implements StorageAdapter {
         target.cooldown_minutes,
         target.consecutive_failures,
         target.last_error ?? null,
-        target.last_delivered_at ?? null
+        target.last_delivered_at ?? null,
+        target.account_id,
+        maxTargets,
+        target.account_id,
+        target.channel,
+        target.destination
       );
+    if (Number(res.changes ?? 0) !== 1) {
+      throw new ServiceError(
+        409,
+        'alert_limit',
+        `At most ${maxTargets} distinct alert targets per account, or destination already configured`
+      );
+    }
   }
 
   async getAlertTargetById(
@@ -400,13 +477,14 @@ export class SqliteAdapter implements StorageAdapter {
       )
       .get(tokenHash, nowMs) as AlertTargetRecord | undefined;
     if (!existing) return null;
-    this.db
+    const upd = this.db
       .prepare(
         `UPDATE alert_targets
          SET verified = 1, verification_token_hash = NULL, verification_expires_at = NULL
-         WHERE id = ?`
+         WHERE id = ? AND verification_token_hash = ?`
       )
-      .run(existing.id);
+      .run(existing.id, tokenHash);
+    if (Number(upd.changes ?? 0) !== 1) return null;
     return {
       ...existing,
       verified: 1,
@@ -443,10 +521,14 @@ export class SqliteAdapter implements StorageAdapter {
       .run(...values);
   }
 
-  async disableAlertTargetById(id: string): Promise<boolean> {
-    const res = this.db
-      .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ?`)
-      .run(id);
+  async disableAlertTargetById(id: string, accountId?: string): Promise<boolean> {
+    const res = accountId
+      ? this.db
+          .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ? AND account_id = ?`)
+          .run(id, accountId)
+      : this.db
+          .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ?`)
+          .run(id);
     return Number(res.changes ?? 0) > 0;
   }
 

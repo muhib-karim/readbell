@@ -9,14 +9,14 @@
     <title>readBell | Email tracking and follow-up triggers for AI agents</title>
     <meta
       name="description"
-      content="Open-source, email-agnostic open tracking, bot and Apple MPP filtering, push alerts, and follow-up triggers for AI agents across Gmail, Yahoo, Proton, Composio, and SMTP."
+      content="Online email tracking, click detection, Apple MPP and bot filtering, email and push alerts, and Live /app Console for AI agents — free hosted or self-hosted on Cloudflare Workers ($0/mo) and Docker (v0.2.1)."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://muhib-karim.github.io/readbell/" />
     <meta property="og:title" content="readBell | Email tracking for AI agents" />
     <meta
       property="og:description"
-      content="Filter out Apple MPP and security bots, route real opens to Telegram, ntfy, or agent webhooks, and trigger follow-ups on 72h silence."
+      content="Online open tracking, click detection, Apple MPP and bot filtering, email and push alerts, and Live /app Console across Gmail, Spark, Yahoo, Proton, Outlook, Composio, and SMTP (v0.2.1)."
     />
     <meta
       property="og:image"
@@ -26,7 +26,7 @@
     <meta name="twitter:title" content="readBell | Email tracking for AI agents" />
     <meta
       name="twitter:description"
-      content="Filter out Apple MPP and security bots, route real opens to Telegram, ntfy, or agent webhooks, and trigger follow-ups on 72h silence."
+      content="Online open tracking, click detection, Apple MPP and bot filtering, email and push alerts, and Live /app Console across Gmail, Spark, Yahoo, Proton, Outlook, Composio, and SMTP (v0.2.1)."
     />
     <meta
       name="twitter:image"
@@ -78,7 +78,7 @@
         <nav class="site-nav" aria-label="Primary">
           <a href="#workbench">Setup</a>
           <a href="#signals" class="nav-hide-xs">Signals</a>
-          <a href="#clients" class="nav-hide-xs">Clients</a>
+          <a href="#hosting" class="nav-hide-xs">Pricing</a>
           <a href="https://readbell.muhibkarim.me/app">Console</a>
           <a
             href="https://github.com/muhib-karim/readbell"
@@ -96,7 +96,7 @@
         <div class="container hero-inner">
           <h1>Email tracking for AI agents.</h1>
           <p class="hero-copy">
-            Clean open tracking, click detection, bot filtering, and email or push alerts for any mailbox.
+            Online open tracking, click detection, bot filtering, email and push alerts, and a Live /app Console for any mailbox — free hosted or self-hostable on Cloudflare and Docker.
           </p>
           <div class="hero-action">
             <a class="btn-primary" href="#workbench">Connect your agent</a>
@@ -248,7 +248,9 @@
                       <span class="copy-tip" role="status"></span>
                     </span>
                     <pre class="code-well" tabindex="0"><code id="code-rest">curl -s -X POST https://readbell.muhibkarim.me/v1/register \
-  -H "User-Agent: my-agent/1.0" -d '{"label":"my-agent"}'
+  -H "User-Agent: my-agent/1.0" \
+  -H "Content-Type: application/json" \
+  -d '{"label":"my-agent"}'
 
 curl -s -X POST https://readbell.muhibkarim.me/v1/track \
   -H "Authorization: Bearer rb_live_..." \
@@ -327,7 +329,12 @@ npm run cf:deploy</code></pre>
                       </button>
                       <span class="copy-tip" role="status"></span>
                     </span>
-                    <pre class="code-well" tabindex="0"><code id="code-docker">git clone https://github.com/muhib-karim/readbell.git && cd readbell
+                    <pre class="code-well" tabindex="0"><code id="code-docker">docker run -d --name readbell -p 8787:8787 -v readbell_data:/data \
+  -e PUBLIC_BASE_URL=https://track.yourdomain.com \
+  ghcr.io/muhib-karim/readbell:0.2.1
+
+# Or build from source:
+git clone https://github.com/muhib-karim/readbell.git && cd readbell
 PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                   </div>
                 </div>
@@ -423,6 +430,42 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section class="section" id="how-it-works">
+        <div class="container">
+          <h2>How it works</h2>
+          <p class="section-lead">
+            Wrap outgoing mail before sending through any mailbox, classify incoming opens and clicks in real time, and route only likely human signals to alerts and the Live /app Console.
+          </p>
+          <figure class="visual-frame">
+            <img
+              src="assets/architecture-poster.svg"
+              alt="readBell v0.2.1 four-step pipeline from AI agent with 8 MCP tools and REST to any mailbox, signal filter, and live alerts and console"
+              width="1280"
+              height="480"
+              loading="lazy"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="console-showcase">
+        <div class="container">
+          <h2>Live Console &amp; tracking modes</h2>
+          <p class="section-lead">
+            Monitor opens, clicks, alert channels, mute states, and reply markers in /app, or choose between clean 2×2 PNG, Spark-resilient 16×16 signature_badge, and classic 1×1 GIF modes.
+          </p>
+          <figure class="visual-frame">
+            <img
+              src="assets/console-showcase.svg"
+              alt="readBell Live Browser Console /app alongside clean, signature_badge, and classic tracking modes"
+              width="1280"
+              height="500"
+              loading="lazy"
+            />
+          </figure>
         </div>
       </section>
 
@@ -522,8 +565,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 <tr class="row-highlight">
                   <td><strong>readBell</strong></td>
                   <td>Any</td>
-                  <td>$0 self-host</td>
-                  <td class="cell-accent">Bot filter + push</td>
+                  <td>$0 hosted &amp; self-host</td>
+                  <td class="cell-accent">Bot/MPP filter, email, push, /app Console</td>
                 </tr>
                 <tr>
                   <td>didtheyopen</td>
@@ -565,25 +608,24 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 <span class="plan-price">$0</span>
               </div>
               <p>
-                Use readbell.muhibkarim.me free, or self-host on Cloudflare / Docker.
+                50 tracked emails/day, 200 events/day, 5 alert targets, and 5 tracked links/email on readbell.muhibkarim.me (30-day record retention; inactive free accounts expire after 90 days) — or unlimited self-hosted on Cloudflare Workers ($0/mo) or Docker.
               </p>
-              <a
-                class="link-action"
-                href="https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Deploy to Cloudflare
-              </a>
-              &nbsp;&middot;&nbsp;
-              <a
-                class="link-action"
-                href="https://github.com/muhib-karim/readbell/releases/latest"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download releases
-              </a>
+              <div class="plan-actions">
+                <a
+                  class="link-action"
+                  href="https://readbell.muhibkarim.me/app"
+                >
+                  Open Live Console
+                </a>
+                <a
+                  class="link-action"
+                  href="https://deploy.workers.cloudflare.com/?url=https://github.com/muhib-karim/readbell"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Deploy to Cloudflare
+                </a>
+              </div>
             </div>
             <div class="host-col host-col-featured">
               <div class="plan-head">
@@ -591,7 +633,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 <span class="plan-price">US$5/mo</span>
               </div>
               <p>
-                Up to 2,500 email-tracking requests, 25,000 tracked events, and 25 notification channels per day (verified email alerts, Browser Push, ntfy, Slack, Discord, Telegram, verified webhooks, and safe HTTPS click tracking).
+                2,500 tracked emails/day, 25,000 events/day, 25 alert targets, 25 tracked links/email, and Live /app Console (verified email alerts, Browser Push, ntfy, Slack, Discord, Telegram, verified webhooks, and safe HTTPS click tracking).
               </p>
               <p>The base price is in US dollars. Stripe may offer your local currency at checkout.</p>
               <a id="btn-buy-pro" class="btn-primary" rel="noreferrer" href="https://buy.stripe.com/3cI4gAcPQeXR9rkazjfAc00">Get readBell Pro</a>
@@ -614,8 +656,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
           </a>
           <a href="llms.txt">llms.txt</a>
           <a href="SKILL.md">SKILL.md</a>
-          <a href="https://github.com/muhib-karim/readbell/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
           <a href="https://readbell.muhibkarim.me/app">Console</a>
+          <a href="https://github.com/muhib-karim/readbell/releases/latest" target="_blank" rel="noopener noreferrer">Self-Host Releases</a>
           <a rel="noreferrer" href="https://billing.stripe.com/p/login/3cI4gAcPQeXR9rkazjfAc00">Manage Billing</a>
           <a href="privacy.html">Privacy &amp; Terms</a>
           <a href="mailto:contact@muhibkarim.me">Support</a>

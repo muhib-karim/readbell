@@ -5,6 +5,7 @@ import type {
 } from '@cloudflare/workers-types';
 import { createApp, denyHostedEgress } from './app.js';
 import { brandedRoot, brandedSiteResponse } from './core/branded-site.js';
+import { sha256Hex } from './core/crypto.js';
 import {
   createHttpEmailTransport,
   type CloudflareSendEmailBinding,
@@ -67,13 +68,15 @@ function resolveEmailTransport(env: Env) {
   });
 }
 
-function resolveActionSecret(env: Env): string | undefined {
-  return (
+async function resolveActionSecret(env: Env): Promise<string | undefined> {
+  const rawSecret = (
     env.READBELL_ACTION_SECRET ||
     env.STRIPE_WEBHOOK_SECRET ||
     env.READBELL_REGISTRATION_TOKEN ||
     env.CRON_SECRET
-  );
+  )?.trim();
+  if (!rawSecret) return undefined;
+  return sha256Hex(`readbell-action-v1:${rawSecret}`);
 }
 
 export default {
@@ -118,11 +121,12 @@ export default {
           )
         : undefined;
     const emailTransport = resolveEmailTransport(env);
+    const actionSecret = await resolveActionSecret(env);
     const app = createApp({
       storage,
       baseUrl: env.PUBLIC_BASE_URL,
       cronSecret: env.CRON_SECRET,
-      actionSecret: resolveActionSecret(env),
+      ...(actionSecret ? { actionSecret } : {}),
       emailTransport,
       hosted: {
         registrationToken: env.READBELL_REGISTRATION_TOKEN,
@@ -149,17 +153,25 @@ export default {
   ): Promise<void> {
     const storage = new D1Adapter(env.DB, true, env.READBELL_STRIPE_MODE === 'test');
     const emailTransport = resolveEmailTransport(env);
-    const actionSecret = resolveActionSecret(env);
+    const actionSecret = await resolveActionSecret(env);
     ctx.waitUntil(
       (async () => {
         const now = Date.now();
-        await storage.purgeHostedData(now);
-        await processUnopenedTimeouts(storage, now, {
-          fetcher: managedPolicy(env, storage)?.deliver ?? denyHostedEgress,
-          emailTransport,
-          actionSecret,
-          baseUrl: env.PUBLIC_BASE_URL,
-        });
+        try {
+          await storage.purgeHostedData(now);
+        } catch (err) {
+          console.error('readBell scheduled purgeHostedData failed:', err);
+        }
+        try {
+          await processUnopenedTimeouts(storage, now, {
+            fetcher: managedPolicy(env, storage)?.deliver ?? denyHostedEgress,
+            emailTransport,
+            ...(actionSecret ? { actionSecret } : {}),
+            baseUrl: env.PUBLIC_BASE_URL?.trim() || 'https://readbell.muhibkarim.me',
+          });
+        } catch (err) {
+          console.error('readBell scheduled processUnopenedTimeouts failed:', err);
+        }
       })()
     );
   },

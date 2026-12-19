@@ -8,6 +8,7 @@ import {
   muteEmail,
   registerAccount,
   serializeAlertTarget,
+  serializeEmail,
   serializeEvent,
   ServiceError,
   wrapEmail,
@@ -39,13 +40,13 @@ const TOOL_DEFINITIONS = [
   {
     name: 'readbell_wrap_email',
     description:
-      'Inject a tracking asset (clean 2x2 transparent PNG by default to avoid 1x1 blockers, optional visible 16x16 signature badge, or classic 1x1 GIF) and optional click-tracked HTTPS redirect links into outgoing HTML or plain-text email without storing message body content. Send the returned tracked_html via Gmail, Yahoo, Proton, Outlook, Composio (with is_html: true), or SMTP.',
+      'Inject a tracking asset (clean 2x2 transparent PNG by default to avoid 1x1 blockers, optional visible 16x16 signature badge, or classic 1x1 GIF) and optional click-tracked HTTPS redirect links into outgoing HTML or plain-text email without storing message body content. Always send the returned tracked_html with is_html: true via Gmail, Yahoo, Proton, Outlook, Composio, or SMTP. When passing text instead of html, provide plain text (not Markdown — Markdown links like [text](url) will not be parsed). Returns skipped_links for any public URLs left unwrapped due to plan limits or policy.',
     inputSchema: {
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
         html: { type: 'string', description: 'HTML body to instrument.' },
-        text: { type: 'string', description: 'Plain-text body (auto-converted to clean HTML if html is omitted).' },
+        text: { type: 'string', description: 'Plain-text body (not Markdown; auto-converted to clean HTML if html is omitted).' },
         recipient_hint: { type: 'string', description: 'Recipient email or label for alert summaries.' },
         subject: { type: 'string', description: 'Subject line for alert summaries.' },
         provider_hint: { type: 'string', description: 'Sender hint (gmail, yahoo, proton, outlook, composio, smtp).' },
@@ -61,6 +62,23 @@ const TOOL_DEFINITIONS = [
           type: 'integer',
           description: 'Hours before emitting email.unopened_timeout if unopened, unclicked, and unreplied (default 72, 0 disables).',
         },
+        self_open_window_seconds: {
+          type: 'integer',
+          description: 'Grace window in seconds after wrap where opens/non-gesture clicks are tagged self_open (default 5, 0 disables, max 300).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'readbell_list_emails',
+    description:
+      'List recent tracked emails for the authenticated account with engagement_state, open/click counts, and proxy/blocked-image signals.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
+        limit: { type: 'integer', description: 'Maximum emails to return (1-100, default 50).' },
       },
       additionalProperties: false,
     },
@@ -111,7 +129,17 @@ const TOOL_DEFINITIONS = [
         cooldown_minutes: { type: 'integer', description: 'Suppress repeat plain-open alerts for N minutes (0-1440, default 15).' },
         events: {
           type: 'array',
-          items: { type: 'string' },
+          items: {
+            type: 'string',
+            enum: [
+              '*',
+              'email.opened',
+              'email.link_clicked',
+              'email.hot_interest',
+              'email.reopened_after_silence',
+              'email.unopened_timeout',
+            ],
+          },
           description: 'Subscribed event types (default ["*"]).',
         },
         target_id: { type: 'string', description: 'Alert target ID (required when action is "delete" or "test").' },
@@ -213,6 +241,40 @@ async function resolveAuthenticatedAccount(
   return account;
 }
 
+function prefersEventStream(accept: string | undefined): boolean {
+  if (!accept) return false;
+  let sseQ = 0;
+  let jsonQ = 0;
+  for (const part of accept.split(',')) {
+    const [rawType, ...params] = part.trim().split(';');
+    const type = (rawType ?? '').trim().toLowerCase();
+    let q = 1;
+    for (const p of params) {
+      const m = p.trim().match(/^q\s*=\s*([0-9.]+)$/i);
+      if (m) {
+        const parsed = Number(m[1]);
+        if (Number.isFinite(parsed)) q = parsed;
+      }
+    }
+    if (type === 'text/event-stream') sseQ = Math.max(sseQ, q);
+    if (type === 'application/json') jsonQ = Math.max(jsonQ, q);
+  }
+  return sseQ > 0 && sseQ > jsonQ;
+}
+
+function stripApiKeyProp(tool: (typeof TOOL_DEFINITIONS)[number]) {
+  if (!('api_key' in tool.inputSchema.properties)) return tool;
+  const props = { ...tool.inputSchema.properties } as Record<string, unknown>;
+  delete props.api_key;
+  return {
+    ...tool,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: props,
+    },
+  };
+}
+
 export function createMcpHandlers(options: {
   storage: StorageAdapter;
   resolveBaseUrl: (c: Context) => string;
@@ -235,13 +297,14 @@ export function createMcpHandlers(options: {
   } = options;
 
   const tools = hosted
-    ? TOOL_DEFINITIONS.map((tool) => {
+    ? TOOL_DEFINITIONS.map((rawTool) => {
+        const tool = stripApiKeyProp(rawTool);
         if (tool.name === 'readbell_register') {
           return {
             ...tool,
             description: publicHosted
-              ? 'Create a hosted account, subject to signup limits. Keep its account key private.'
-              : 'Create an account with an operator-approved invitation.',
+              ? 'Create a hosted account, subject to signup limits. Keep its account key private and pass it via Authorization: Bearer <api_key>.'
+              : 'Create an account with an operator-approved invitation. Pass the returned key via Authorization: Bearer <api_key>.',
           };
         }
         if (tool.name === 'readbell_configure_alerts') {
@@ -257,10 +320,13 @@ export function createMcpHandlers(options: {
     : TOOL_DEFINITIONS;
 
   const handleGet = (c: Context) => {
+    if (prefersEventStream(c.req.header('accept'))) {
+      return c.body(null, 405, { Allow: 'POST' });
+    }
     const baseUrl = resolveBaseUrl(c);
     return c.json({
       name: 'readbell',
-      version: '0.2.0',
+      version: '0.2.1',
       protocol: 'mcp-streamable-http',
       protocolVersion: '2025-03-26',
       endpoint: `${baseUrl}/mcp`,
@@ -289,7 +355,10 @@ export function createMcpHandlers(options: {
     const { id, method } = body;
     const params = body.params ?? {};
 
-    if (method === 'notifications/initialized') {
+    if (
+      method === 'notifications/initialized' ||
+      (id === undefined && method.startsWith('notifications/'))
+    ) {
       return c.body(null, 202);
     }
 
@@ -306,13 +375,13 @@ export function createMcpHandlers(options: {
           },
           serverInfo: {
             name: 'readbell',
-            version: '0.2.0',
+            version: '0.2.1',
           },
           instructions: publicHosted
-            ? 'readBell hosted: bounded signup, account bearer keys, self-serve email/push/verified-webhook alerts, and live console at /app.'
+            ? 'readBell hosted: bounded signup, self-serve email/push/verified-webhook alerts, and live console at /app. Authenticate all non-register MCP tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).'
             : hosted
-              ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Use a readBell account key for tracking tools.'
-              : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.',
+              ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Authenticate tracking tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).'
+              : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP (always with is_html: true).',
         })
       );
     }
@@ -344,7 +413,7 @@ export function createMcpHandlers(options: {
                   ? {
                       ...result,
                       instructions:
-                        'Store the account key securely and use Authorization: Bearer in both REST and MCP. Open /app to manage notifications live.',
+                        'Store the api_key securely and pass it in the HTTP header Authorization: Bearer <api_key> for both REST and hosted MCP (api_key is omitted from hosted tool schemas). Open /app to manage notifications live.',
                     }
                   : result
               )
@@ -357,6 +426,24 @@ export function createMcpHandlers(options: {
           const { api_key: _ignored, ...wrapInput } = rawArgs;
           const result = await track(c, account, wrapInput);
           return c.json(jsonRpcResult(id, toolOk(result)));
+        }
+
+        if (toolName === 'readbell_list_emails') {
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
+          const limit =
+            typeof rawArgs.limit === 'number' && Number.isFinite(rawArgs.limit)
+              ? Math.max(1, Math.min(100, Math.floor(rawArgs.limit)))
+              : 50;
+          const emails = await storage.listEmailsByAccount(account.id, limit);
+          return c.json(
+            jsonRpcResult(
+              id,
+              toolOk({
+                count: emails.length,
+                emails: emails.map((email) => serializeEmail(email)),
+              })
+            )
+          );
         }
 
         if (toolName === 'readbell_get_email_status') {
@@ -478,6 +565,10 @@ export function createMcpHandlers(options: {
       } catch (err) {
         if (err instanceof ServiceError) {
           return c.json(jsonRpcResult(id, toolErr(err.message)));
+        }
+        if (hosted) {
+          console.error('MCP tool execution error:', err);
+          return c.json(jsonRpcResult(id, toolErr('Unexpected server error')));
         }
         return c.json(
           jsonRpcResult(

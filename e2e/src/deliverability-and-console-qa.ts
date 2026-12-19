@@ -143,8 +143,12 @@ async function runDeliverabilityQa() {
   );
   summary.verifyEmailHtmlCheck = htmlCheck1.Total;
 
-  const verifyClick = await fetch(verifyMatch[0]);
-  assert(verifyClick.status === 200, `Verification endpoint returned ${verifyClick.status}`);
+  const verifyGet = await fetch(verifyMatch[0]);
+  assert(verifyGet.status === 200, `Verification GET returned ${verifyGet.status}`);
+  const verifyGetHtml = await verifyGet.text();
+  assert(verifyGetHtml.includes('<form method="POST"'), 'Verification GET must render confirmation form without mutating');
+  const verifyClick = await fetch(verifyMatch[0], { method: 'POST' });
+  assert(verifyClick.status === 200, `Verification POST returned ${verifyClick.status}`);
   checks.push('email_double_opt_in_verified');
 
   // 3. Wrap tracked emails in all 3 modes + send into Mailpit to validate HTML & links
@@ -227,7 +231,7 @@ async function runDeliverabilityQa() {
   checks.push('scanners_and_proxies_suppressed_from_email_alerts');
 
   // 5. Wait past 20s self-open window, trigger human Gmail proxy open -> verify RFC 8058 alert email arrives
-  const waitLeft = Math.max(0, 21_500 - (Date.now() - wrapStart));
+  const waitLeft = Math.max(0, 6_500 - (Date.now() - wrapStart));
   if (waitLeft > 0) await sleep(waitLeft);
 
   await fetch(`${readbellUrl}/a/${wrapClean.email_id}.png`, {
@@ -257,7 +261,9 @@ async function runDeliverabilityQa() {
   const muteMatch = alertEmail.Text.match(/https?:\/\/[^\s]+\/v1\/emails\/mute\?token=[^\s]+/);
   const unsubMatch = alertEmail.Text.match(/https?:\/\/[^\s]+\/v1\/alerts\/unsubscribe\?token=[^\s]+/);
   assert(muteMatch && unsubMatch, 'Alert email missing mute or unsubscribe link');
-  assert((await fetch(muteMatch[0])).status === 200, 'Mute link failed');
+  const muteGet = await fetch(muteMatch[0]);
+  assert(muteGet.status === 200 && (await muteGet.text()).includes('<form method="POST"'), 'Mute GET must show confirmation form');
+  assert((await fetch(muteMatch[0], { method: 'POST' })).status === 200, 'Mute POST failed');
   assert((await fetch(unsubMatch[0], { method: 'POST' })).status === 200, 'Unsubscribe POST failed');
   checks.push('one_click_mute_and_unsubscribe_verified');
 
@@ -296,7 +302,7 @@ print("python_urllib_ok")`,
   checks.push('python_urllib');
 
   const curlHealth = execFileSync('curl', ['-fsS', `${readbellUrl}/health`], { encoding: 'utf8' });
-  assert(JSON.parse(curlHealth).version === '0.2.0', 'curl /health version mismatch');
+  assert(JSON.parse(curlHealth).version === '0.2.1', 'curl /health version mismatch');
   checks.push('curl');
 
   try {
@@ -345,7 +351,8 @@ cd "$tmpdir" && go run main.go`,
       env: { ...process.env, MCP_INSPECTOR_SECRET_STORE: 'memory' },
     }
   );
-  assert(inspectorOut.includes('readbell_mute_email'), 'MCP Inspector missing 7th tool readbell_mute_email');
+  assert(inspectorOut.includes('readbell_list_emails'), 'MCP Inspector missing readbell_list_emails');
+  assert(inspectorOut.includes('readbell_mute_email'), 'MCP Inspector missing readbell_mute_email');
   checks.push('mcp_inspector_cli');
 
   // 3. Playwright real browser QA on /app Console & /billing/complete headers

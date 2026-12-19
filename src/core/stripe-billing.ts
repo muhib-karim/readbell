@@ -10,12 +10,14 @@ export interface BillingSnapshot {
   plan: Plan;
   status: string;
   observedAt: number;
+  refundedInvoiceId?: string | null;
 }
 export interface CheckoutClaim { sessionHash: string; expiresAt: number }
 export interface BillingReceipt { id: string; receivedAt: number }
 export interface BillingStore {
   hasEvent(id: string): Promise<boolean>;
   hasSubscription(id: string): Promise<boolean>;
+  getRefundedInvoiceId?(subscriptionId: string): Promise<string | null>;
   record(snapshot: BillingSnapshot | null, claim?: CheckoutClaim, event?: BillingReceipt): Promise<void>;
   claim(sessionHash: string, keyHash: string, keyPrefix: string, now: number): Promise<{accountId: string} | null>;
 }
@@ -139,6 +141,50 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
     return {subscriptionId,customerId,livemode:config.live,observedAt,status,plan:status === 'active' || status === 'trialing' ? 'pro' : 'free'};
   }
 
+  async function applyStickyRefund(raw: Record<string, unknown>, base: BillingSnapshot): Promise<BillingSnapshot> {
+    if (!store.getRefundedInvoiceId) return base;
+    const refundedInv = await store.getRefundedInvoiceId(base.subscriptionId);
+    const latestInvoiceId = externalId(raw.latest_invoice, 'in_');
+    if (refundedInv && (!latestInvoiceId || latestInvoiceId === refundedInv)) {
+      return {
+        ...base,
+        status: base.status === 'canceled' ? 'canceled' : 'refunded',
+        plan: 'free',
+        refundedInvoiceId: refundedInv,
+      };
+    }
+    return base;
+  }
+
+  async function resolveInvoiceIdFromCharge(charge: Record<string, unknown>): Promise<string | null> {
+    const direct = externalId(charge.invoice, 'in_');
+    if (direct) return direct;
+    // Stripe API >= 2025-03-31.basil removed charge.invoice; resolve via /v1/invoice_payments
+    const paymentIntentId = externalId(charge.payment_intent, 'pi_');
+    const chargeId = externalId(charge.id, 'ch_');
+    const query = paymentIntentId
+      ? new URLSearchParams([
+          ['payment[type]', 'payment_intent'],
+          ['payment[payment_intent]', paymentIntentId],
+        ])
+      : chargeId
+        ? new URLSearchParams([
+            ['payment[type]', 'charge'],
+            ['payment[charge]', chargeId],
+          ])
+        : null;
+    if (!query) return null;
+    try {
+      const list = await stripe(`invoice_payments?${query}`);
+      const data = Array.isArray(list.data) ? list.data : [];
+      const first = object(data[0]);
+      return externalId(first.invoice, 'in_');
+    } catch (err) {
+      if (err instanceof ServiceError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
   async function inspectCheckout(sessionId: string): Promise<{state: BillingSnapshot; claim: CheckoutClaim} | null> {
     const observedAt = clock();
     const expand = new URLSearchParams([['expand[]','line_items'],['expand[]','subscription'],['expand[]','subscription.latest_invoice']]);
@@ -153,8 +199,9 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
       || !exactlyOneExpected(session.line_items)) return null;
     if (session.status !== 'complete' || session.payment_status !== 'paid') return null;
     const subscription = object(session.subscription);
-    const state = snapshot(subscription, observedAt);
-    if (!state || state.customerId !== externalId(session.customer,'cus_') || !integer(session.created) || !integer(subscription.created)) return null;
+    const baseState = snapshot(subscription, observedAt);
+    if (!baseState || baseState.customerId !== externalId(session.customer,'cus_') || !integer(session.created) || !integer(subscription.created)) return null;
+    const state = await applyStickyRefund(subscription, baseState);
     const checkoutStartedAt = Math.max(session.created, subscription.created) * 1000;
     if (checkoutStartedAt > observedAt + 300_000 || checkoutStartedAt + CLAIM_WINDOW_MS < observedAt) return null;
     return {state,claim:{sessionHash:await sha256Hex(sessionId),expiresAt:checkoutStartedAt + CLAIM_WINDOW_MS}};
@@ -192,11 +239,11 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
             integer(resolvedCharge.amount_refunded) &&
             resolvedCharge.amount_refunded >= resolvedCharge.amount
         );
-        if (!isFullRefund) {
+        if (!isFullRefund || !resolvedCharge) {
           await store.record(null, undefined, receipt);
           return;
         }
-        const invoiceId = externalId(resolvedCharge?.invoice, 'in_');
+        const invoiceId = await resolveInvoiceIdFromCharge(resolvedCharge);
         const invoice = invoiceId
           ? await stripe(`invoices/${encodeURIComponent(invoiceId)}`)
           : null;
@@ -228,6 +275,7 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
               ...current,
               status: current.status === 'canceled' ? 'canceled' : 'refunded',
               plan: 'free',
+              refundedInvoiceId: invoiceId ?? latestInvoiceId ?? null,
             }
           : current;
         await store.record(nextSnapshot, undefined, receipt);
@@ -237,8 +285,10 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
         : externalId(payload.subscription ?? object(object(payload.parent).subscription_details).subscription, 'sub_');
       if (!subId || !await store.hasSubscription(subId)) { await store.record(null, undefined, receipt); return; }
       const observedAt = clock();
-      const current = snapshot(await stripe(`subscriptions/${encodeURIComponent(subId)}?${new URLSearchParams([['expand[]','latest_invoice']])}`), observedAt);
-      if (!current || current.subscriptionId !== subId) throw new ServiceError(503,'billing_verification_unavailable','Could not verify subscription state.');
+      const subRaw = await stripe(`subscriptions/${encodeURIComponent(subId)}?${new URLSearchParams([['expand[]','latest_invoice']])}`);
+      const baseCurrent = snapshot(subRaw, observedAt);
+      if (!baseCurrent || baseCurrent.subscriptionId !== subId) throw new ServiceError(503,'billing_verification_unavailable','Could not verify subscription state.');
+      const current = await applyStickyRefund(subRaw, baseCurrent);
       await store.record(current, undefined, receipt);
     },
     async claim(request: Request) {

@@ -81,7 +81,7 @@ describe('bounded public hosting', () => {
     const a = await obtain(app);
     const b = await obtain(app);
     expect((await call(app, '/v1/track', { text: 'example' })).status).toBe(401);
-    expect((await call(app, '/v1/track', { text: 'x'.repeat(110_000) }, a.api_key)).status).toBe(413);
+    expect((await call(app, '/v1/track', { text: 'x'.repeat(520_000) }, a.api_key)).status).toBe(413);
 
     // Default hosted mode keeps trimmed subject & rewrites safe HTTPS links (blocking shorteners/exe/punycode)
     for (let i = 0; i < HOSTED_PLAN_LIMITS.free.track; i++) {
@@ -285,5 +285,46 @@ describe('bounded public hosting', () => {
     const failClosed = mode({ limiter: undefined, burstLimiter: undefined });
     expect(await failClosed.edge('1.2.3.4', 'api')).toBe(false);
     expect(await failClosed.edge('1.2.3.4', 'webhook')).toBe(false);
+  });
+
+  it('still 302-redirects tracked clicks when edge rate-limited and skips quota burn on HEAD probes', async () => {
+    const store = quotaStore();
+    const allowApp = makeApp(mode({ storage: store }));
+    const a = await obtain(allowApp);
+    const trackedRes = await call(
+      allowApp,
+      '/v1/track',
+      { html: '<p><a href="https://example.test/landing">go</a></p>' },
+      a.api_key
+    );
+    const tracked = (await trackedRes.json()) as {
+      email_id: string;
+      tracked_links: Array<{ id: string }>;
+    };
+    const linkId = tracked.tracked_links[0]!.id;
+
+    // Rate-limited edge must STILL redirect recipient instead of returning 404
+    const limitedApp = makeApp(
+      mode({ storage: store, limiter: { limit: async () => ({ success: false }) } })
+    );
+    const redir = await limitedApp.request(`/c/${linkId}`, { redirect: 'manual' });
+    expect(redir.status).toBe(302);
+    expect(redir.headers.get('location')).toBe('https://example.test/landing');
+
+    // HEAD probes must NOT consume daily event quota
+    const beforeHeadCalls = store.reserveHostedQuota.mock.calls.filter(
+      (c) => String(c[0]).startsWith('event:')
+    ).length;
+    const headPixel = await allowApp.request(`/a/${tracked.email_id}.png`, { method: 'HEAD' });
+    expect(headPixel.status).toBe(200);
+    const headClick = await allowApp.request(`/c/${linkId}`, {
+      method: 'HEAD',
+      redirect: 'manual',
+    });
+    expect(headClick.status).toBe(302);
+    const afterHeadCalls = store.reserveHostedQuota.mock.calls.filter(
+      (c) => String(c[0]).startsWith('event:')
+    ).length;
+    expect(afterHeadCalls).toBe(beforeHeadCalls);
   });
 });
