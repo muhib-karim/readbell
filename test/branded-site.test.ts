@@ -16,7 +16,10 @@ describe('branded landing without API route changes or an Assets binding', () =>
     expect(res.headers.get('Location')).toBeNull();
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('Vary')).toContain('Accept');
-    expect(Buffer.from(await res.arrayBuffer())).toEqual(await file('index.html'));
+    const landing = Buffer.from(await res.arrayBuffer());
+    expect(landing).toEqual(await file('index.html'));
+    expect(landing.toString('utf8')).toContain('<link rel="canonical" href="' + branded + '/"');
+    expect(landing.toString('utf8')).toContain('Hosted Pro supports ntfy, Slack, Discord, Telegram, and verified webhooks, but does not include email alerts.');
     const head = await send('/', { method: 'HEAD', headers: { Accept: html } });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
@@ -38,6 +41,7 @@ describe('branded landing without API route changes or an Assets binding', () =>
 
   it('serves exactly the reviewed landing assets, including binary bytes', async () => {
     for (const [p, ct] of [['styles.css', 'text/css'], ['app.js', 'text/javascript'], ['privacy.html', 'text/html'],
+      ['sitemap.xml', 'application/xml'], ['robots.txt', 'text/plain'],
       ['assets/favicon.svg', 'image/svg+xml'], ['assets/readbell-poster.png', 'image/png']]) {
       const res = await send('/' + p);
       expect(res.status).toBe(200);
