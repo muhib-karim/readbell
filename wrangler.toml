@@ -1,7 +1,8 @@
 name = "readbell"
 main = "src/worker.ts"
 compatibility_date = "2025-05-01"
-compatibility_flags = ["global_fetch_strictly_public"]
+# Reject outbound redirects without following them, including on the hosted alert paths.
+compatibility_flags = ["global_fetch_strictly_public", "fetch_redirect_error"]
 workers_dev = true
 preview_urls = false
 keep_vars = true
