@@ -479,13 +479,13 @@ export function createApp(options: CreateAppOptions) {
       'Content-Type': 'text/html; charset=utf-8',
     })
   );
-  app.get('/app.css', (c) =>
+  app.get('/console.css', (c) =>
     c.body(consoleStyles, 200, {
       ...consolePageHeaders,
       'Content-Type': 'text/css; charset=utf-8',
     })
   );
-  app.get('/app.js', (c) =>
+  app.get('/console.js', (c) =>
     c.body(consoleScript, 200, {
       ...consolePageHeaders,
       'Content-Type': 'application/javascript; charset=utf-8',

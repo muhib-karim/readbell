@@ -60,5 +60,18 @@ describe('branded landing without API route changes or an Assets binding', () =>
     expect((await send('/v1/webhooks/stripe', { method: 'POST', headers })).status).toBe(400);
     expect((await send('/v1/events', { headers })).status).toBe(401);
     expect((await send('/', { method: 'POST', headers })).status).toBe(404);
+
+    // Ensure Live Console assets do not collide with the branded landing page's /app.js
+    const consoleHtml = await send('/app', { headers });
+    expect(consoleHtml.status).toBe(200);
+    const consoleBody = await consoleHtml.text();
+    expect(consoleBody).toContain('/console.css');
+    expect(consoleBody).toContain('/console.js');
+    const consoleJs = await send('/console.js');
+    expect(consoleJs.status).toBe(200);
+    expect(await consoleJs.text()).toContain('readbell.console.apiKey.v1');
+    const consoleCss = await send('/console.css');
+    expect(consoleCss.status).toBe(200);
+    expect(await consoleCss.text()).toContain('#C62828');
   });
 });

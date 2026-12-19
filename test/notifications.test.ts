@@ -321,14 +321,15 @@ describe('readBell notifications, email alerts, assets, and live console', () =>
     expect(htmlRes.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
     expect(htmlRes.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
     const htmlBody = await htmlRes.text();
-    expect(htmlBody).toContain('/app.js');
+    expect(htmlBody).toContain('/console.js');
+    expect(htmlBody).toContain('/console.css');
     expect(htmlBody).not.toMatch(/\s(?:style|on\w+)=/i);
 
-    const cssRes = await app.request('/app.css');
+    const cssRes = await app.request('/console.css');
     expect(cssRes.status).toBe(200);
     expect(await cssRes.text()).toContain('#C62828');
 
-    const jsRes = await app.request('/app.js');
+    const jsRes = await app.request('/console.js');
     expect(jsRes.status).toBe(200);
     expect(await jsRes.text()).toContain('/v1/alerts');
 

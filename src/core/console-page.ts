@@ -62,7 +62,7 @@ export const consolePageHtml = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live Console · readBell</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%23C62828'/%3E%3Crect x='5' y='9' width='21' height='19' rx='3.5' fill='none' stroke='%23FFFFFF' stroke-width='2'/%3E%3Cpath d='M7.2 12L15.5 18.8L23.8 12' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='26.5' cy='11.5' r='5.5' fill='%23FFFFFF'/%3E%3Cpath d='M24.3 11.6L25.8 13.1L28.8 10.1' fill='none' stroke='%23C62828' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/console.css">
 </head>
 <body>
 <div class="wrap">
@@ -195,7 +195,7 @@ export const consolePageHtml = `<!doctype html>
     </div>
   </main>
 </div>
-<script src="/app.js" defer></script>
+<script src="/console.js" defer></script>
 </body>
 </html>`;
 
