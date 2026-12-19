@@ -178,7 +178,7 @@ curl -s -X POST https://readbell.muhibkarim.me/v1/alerts \
   <img src="docs/assets/platforms-banner.svg" alt="readBell v0.2.1 online and self-host options: Free Hosted, Cloudflare Workers, Docker GHCR, and Node 24 / Linux VPS" width="100%">
 </p>
 
-> **Outbound Email Alert Note:** Hosted Free and Pro do not include email alerts. Self-hosted email alerts require `SMTP_*` or `EMAIL_*` configuration. Hosted options are `ntfy`, Slack, Discord, Telegram, verified webhooks, and `/app` browser notifications while the Console tab stays open. Hosted `ntfy` delivery is best effort and subject to provider rate limits. See [`.env.example`](.env.example).
+> **Outbound Email Alert Note:** Hosted Free and Pro support email alerts. In `/app`, add an email channel, confirm your address, and use **Send Test**. Hosted email has shared daily sending limits; notifications can be skipped when a limit is reached. Self-hosted email alerts require `SMTP_*` or `EMAIL_*` configuration. Other hosted options are `ntfy`, Slack, Discord, Telegram, verified webhooks, and `/app` browser notifications while the Console tab stays open. Hosted `ntfy` delivery is best effort and subject to provider rate limits. See [`.env.example`](.env.example).
 
 ### 1. Cloudflare Workers + D1 ($0/mo)
 
