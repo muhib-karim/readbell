@@ -2,10 +2,10 @@ import type { Context } from 'hono';
 import type { StorageAdapter } from '../db/adapter.js';
 import type { AccountRecord } from '../types.js';
 import {
-  addAlertTarget,
   authenticateApiKey,
   getEmailStatus,
   markEmailReplied,
+  muteEmail,
   registerAccount,
   serializeAlertTarget,
   serializeEvent,
@@ -24,13 +24,13 @@ const TOOL_DEFINITIONS = [
   {
     name: 'readbell_register',
     description:
-      'Self-register a new Readbell agent account with zero OAuth or password and immediately receive an api_key (rb_live_...).',
+      'Self-register a new readBell agent account with zero OAuth or password and immediately receive an api_key (rb_live_...).',
     inputSchema: {
       type: 'object',
       properties: {
         label: {
           type: 'string',
-          description: 'Optional label for this agent or harness (e.g., "instinct", "grokbot").',
+          description: 'Optional label for this agent or harness (e.g., "my-agent", "claude-code").',
         },
       },
       additionalProperties: false,
@@ -39,7 +39,7 @@ const TOOL_DEFINITIONS = [
   {
     name: 'readbell_wrap_email',
     description:
-      'Inject a 1x1 tracking pixel and optional click-tracked redirect links into outgoing HTML or plain-text email without storing message content. Send the returned tracked_html via Gmail, Yahoo, Proton, Outlook, Composio (with is_html: true), or SMTP.',
+      'Inject a tracking asset (clean 2x2 transparent PNG by default to avoid 1x1 blockers, optional visible 16x16 signature badge, or classic 1x1 GIF) and optional click-tracked HTTPS redirect links into outgoing HTML or plain-text email without storing message body content. Send the returned tracked_html via Gmail, Yahoo, Proton, Outlook, Composio (with is_html: true), or SMTP.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -48,11 +48,18 @@ const TOOL_DEFINITIONS = [
         text: { type: 'string', description: 'Plain-text body (auto-converted to clean HTML if html is omitted).' },
         recipient_hint: { type: 'string', description: 'Recipient email or label for alert summaries.' },
         subject: { type: 'string', description: 'Subject line for alert summaries.' },
-        provider_hint: { type: 'string', description: 'Sender hint (gmail, yahoo, proton, composio, smtp).' },
-        track_clicks: { type: 'boolean', description: 'Rewrite public http(s) links for click tracking (default true).' },
+        provider_hint: { type: 'string', description: 'Sender hint (gmail, yahoo, proton, outlook, composio, smtp).' },
+        track_clicks: { type: 'boolean', description: 'Rewrite public https links for click tracking (default true).' },
+        pixel_mode: {
+          type: 'string',
+          enum: ['clean', 'signature_badge', 'classic'],
+          description: 'clean (default 2x2 transparent PNG), signature_badge (visible 16x16 Spark-resilient footer badge), or classic (1x1 GIF).',
+        },
+        badge_text: { type: 'string', description: 'Custom label text when pixel_mode is signature_badge (max 60 chars).' },
+        privacy_mode: { type: 'boolean', description: 'If true, omit storing subject/recipient_hint/link labels.' },
         unopened_timeout_hours: {
           type: 'integer',
-          description: 'Hours before emitting email.unopened_timeout if unopened and unreplied (default 72, 0 disables).',
+          description: 'Hours before emitting email.unopened_timeout if unopened, unclicked, and unreplied (default 72, 0 disables).',
         },
       },
       additionalProperties: false,
@@ -61,7 +68,7 @@ const TOOL_DEFINITIONS = [
   {
     name: 'readbell_get_email_status',
     description:
-      'Inspect delivery, open counts, click counts, link telemetry, and classified events for a specific email_id.',
+      'Inspect engagement_state, open/click counts, blocked-image inference, link telemetry, and classified events for an email_id. Note: open signals are probabilistic estimates, and no_signal_yet does not prove an email was unread.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -75,14 +82,14 @@ const TOOL_DEFINITIONS = [
   {
     name: 'readbell_list_events',
     description:
-      'List recent open, click, hot_interest, reopened_after_silence, and unopened_timeout events (filters out Apple MPP / bots / self-opens when human_only is true).',
+      'List recent open, click, hot_interest, reopened_after_silence, and unopened_timeout events (filters out Apple MPP / privacy proxies / scanners / self-opens when human_only is true). Note: human_likely is a probabilistic signal, not proof of reading.',
     inputSchema: {
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
         since: { type: 'integer', description: 'Filter events created at or after this Unix epoch ms.' },
         email_id: { type: 'string', description: 'Optional filter for a single tracked email.' },
-        human_only: { type: 'boolean', description: 'If true (default), exclude bots, Apple MPP prefetches, and self-opens.' },
+        human_only: { type: 'boolean', description: 'If true (default), exclude bots, Apple MPP prefetches, privacy proxies, and self-opens.' },
         limit: { type: 'integer', description: 'Maximum events to return (1-200, default 50).' },
       },
       additionalProperties: false,
@@ -91,22 +98,23 @@ const TOOL_DEFINITIONS = [
   {
     name: 'readbell_configure_alerts',
     description:
-      'Add, list, or delete real-time push alert destinations (webhook, telegram, ntfy, discord, slack).',
+      'Add, list, test, or delete real-time notification destinations (email with double opt-in, ntfy, slack, discord, telegram, or live-verified webhook).',
     inputSchema: {
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
-        action: { type: 'string', enum: ['add', 'list', 'delete'] },
-        channel: { type: 'string', enum: ['webhook', 'telegram', 'ntfy', 'discord', 'slack'] },
-        destination: { type: 'string', description: 'URL, ntfy topic, or "<bot_token>:<chat_id>" for Telegram.' },
+        action: { type: 'string', enum: ['add', 'list', 'test', 'delete'] },
+        channel: { type: 'string', enum: ['email', 'webhook', 'telegram', 'ntfy', 'discord', 'slack'] },
+        destination: { type: 'string', description: 'Email address, HTTPS URL, ntfy topic, or "<bot_token>:<chat_id>" for Telegram.' },
         secret: { type: 'string', description: 'Optional HMAC-SHA256 signing secret for webhook channel.' },
         human_only: { type: 'boolean', description: 'Suppress bot/Apple MPP/self-open noise (default true).' },
+        cooldown_minutes: { type: 'integer', description: 'Suppress repeat plain-open alerts for N minutes (0-1440, default 15).' },
         events: {
           type: 'array',
           items: { type: 'string' },
           description: 'Subscribed event types (default ["*"]).',
         },
-        target_id: { type: 'string', description: 'Alert target ID (required when action is "delete").' },
+        target_id: { type: 'string', description: 'Alert target ID (required when action is "delete" or "test").' },
       },
       required: ['action'],
       additionalProperties: false,
@@ -121,6 +129,21 @@ const TOOL_DEFINITIONS = [
       properties: {
         api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
         email_id: { type: 'string', description: 'Tracked email identifier.' },
+      },
+      required: ['email_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'readbell_mute_email',
+    description:
+      'Mute or unmute outbound notifications for a specific tracked email_id while still recording events.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
+        email_id: { type: 'string', description: 'Tracked email identifier.' },
+        muted: { type: 'boolean', description: 'True to mute notifications (default true), false to unmute.' },
       },
       required: ['email_id'],
       additionalProperties: false,
@@ -182,7 +205,9 @@ async function resolveAuthenticatedAccount(
     throw new ServiceError(
       401,
       'unauthorized',
-      hosted ? 'Valid Readbell Authorization: Bearer header required.' : 'Valid Readbell api_key required (pass api_key argument, Authorization: Bearer <key>, or ?token=<key>; call readbell_register first if needed).'
+      hosted
+        ? 'Valid readBell Authorization: Bearer header required.'
+        : 'Valid readBell api_key required (pass api_key argument, Authorization: Bearer <key>, or ?token=<key>; call readbell_register first if needed).'
     );
   }
   return account;
@@ -195,24 +220,56 @@ export function createMcpHandlers(options: {
   publicHosted: boolean;
   requireRegistration: (c: Context) => Promise<void>;
   track: (c: Context, account: AccountRecord, input: unknown) => ReturnType<typeof wrapEmail>;
-  addAlert: (account: AccountRecord, input: unknown) => ReturnType<typeof addAlertTarget>;
+  addAlert: (c: Context, account: AccountRecord, input: unknown) => Promise<ReturnType<typeof serializeAlertTarget>>;
+  testAlert: (c: Context, account: AccountRecord, targetId: string) => Promise<Record<string, unknown>>;
 }) {
-  const { storage, resolveBaseUrl, hosted, publicHosted, requireRegistration, track, addAlert } = options;
+  const {
+    storage,
+    resolveBaseUrl,
+    hosted,
+    publicHosted,
+    requireRegistration,
+    track,
+    addAlert,
+    testAlert,
+  } = options;
 
-  const tools = hosted ? TOOL_DEFINITIONS.map((tool) => {
-    if (tool.name === 'readbell_register') return { ...tool, description: publicHosted ? 'Create a hosted account, subject to signup limits. Keep its account key private.' : 'Create an account with an operator-approved invitation.' };
-    if (tool.name === 'readbell_configure_alerts') return { ...tool, description: publicHosted ? 'Manage operator-approved signed webhooks for your account.' : 'List or remove previous configuration; outbound alerts are disabled in this preview.' };
-    return tool;
-  }) : TOOL_DEFINITIONS;
+  const tools = hosted
+    ? TOOL_DEFINITIONS.map((tool) => {
+        if (tool.name === 'readbell_register') {
+          return {
+            ...tool,
+            description: publicHosted
+              ? 'Create a hosted account, subject to signup limits. Keep its account key private.'
+              : 'Create an account with an operator-approved invitation.',
+          };
+        }
+        if (tool.name === 'readbell_configure_alerts') {
+          return {
+            ...tool,
+            description: publicHosted
+              ? 'Add, list, test, or delete notifications for your hosted account (email with double opt-in, ntfy, Slack, Discord, Telegram, or live-verified webhooks).'
+              : 'List or remove previous configuration; outbound alerts are disabled in this preview.',
+          };
+        }
+        return tool;
+      })
+    : TOOL_DEFINITIONS;
+
   const handleGet = (c: Context) => {
     const baseUrl = resolveBaseUrl(c);
     return c.json({
       name: 'readbell',
-      version: '0.1.0',
+      version: '0.2.0',
       protocol: 'mcp-streamable-http',
       protocolVersion: '2025-03-26',
       endpoint: `${baseUrl}/mcp`,
-      ...(hosted ? { registration: publicHosted ? 'bounded_public' : 'invite_only', outbound_alerts: publicHosted ? 'approved_webhooks_only' : false } : {}),
+      ...(hosted
+        ? {
+            registration: publicHosted ? 'bounded_public' : 'invite_only',
+            outbound_alerts: publicHosted ? 'self_serve_verified' : false,
+          }
+        : {}),
       tools: tools.map((t) => t.name),
     });
   };
@@ -249,12 +306,13 @@ export function createMcpHandlers(options: {
           },
           serverInfo: {
             name: 'readbell',
-            version: '0.1.0',
+            version: '0.2.0',
           },
           instructions: publicHosted
-            ? 'Readbell hosted: bounded signup, account bearer keys, and operator-approved webhook destinations.'
-            : hosted ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Use a Readbell account key for tracking tools.'
-            : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.',
+            ? 'readBell hosted: bounded signup, account bearer keys, self-serve email/push/verified-webhook alerts, and live console at /app.'
+            : hosted
+              ? 'Hosted preview: registration requires an operator invitation header; outbound alerts are disabled. Use a readBell account key for tracking tools.'
+              : 'Call readbell_register once if you do not already have an api_key, then call readbell_wrap_email before sending emails through Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.',
         })
       );
     }
@@ -278,7 +336,20 @@ export function createMcpHandlers(options: {
           const result = await registerAccount(storage, baseUrl, {
             label: typeof rawArgs.label === 'string' ? rawArgs.label : undefined,
           });
-          return c.json(jsonRpcResult(id, toolOk(hosted ? { ...result, instructions: 'Store the account key securely and use Authorization: Bearer in both REST and MCP.' } : result)));
+          return c.json(
+            jsonRpcResult(
+              id,
+              toolOk(
+                hosted
+                  ? {
+                      ...result,
+                      instructions:
+                        'Store the account key securely and use Authorization: Bearer in both REST and MCP. Open /app to manage notifications live.',
+                    }
+                  : result
+              )
+            )
+          );
         }
 
         if (toolName === 'readbell_wrap_email') {
@@ -359,14 +430,26 @@ export function createMcpHandlers(options: {
             return c.json(jsonRpcResult(id, toolOk({ deleted, target_id: targetId })));
           }
 
+          if (action === 'test') {
+            const targetId =
+              typeof rawArgs.target_id === 'string' ? rawArgs.target_id : '';
+            if (!targetId) {
+              return c.json(
+                jsonRpcResult(id, toolErr('target_id is required when action is "test"'))
+              );
+            }
+            const result = await testAlert(c, account, targetId);
+            return c.json(jsonRpcResult(id, toolOk(result)));
+          }
+
           if (action === 'add') {
             const { api_key: _ignored, action: _act, ...alertInput } = rawArgs;
-            const created = await addAlert(account, alertInput);
+            const created = await addAlert(c, account, alertInput);
             return c.json(jsonRpcResult(id, toolOk(created)));
           }
 
           return c.json(
-            jsonRpcResult(id, toolErr('action must be "add", "list", or "delete"'))
+            jsonRpcResult(id, toolErr('action must be "add", "list", "test", or "delete"'))
           );
         }
 
@@ -377,6 +460,17 @@ export function createMcpHandlers(options: {
             return c.json(jsonRpcResult(id, toolErr('email_id is required')));
           }
           const result = await markEmailReplied(storage, account, emailId);
+          return c.json(jsonRpcResult(id, toolOk(result)));
+        }
+
+        if (toolName === 'readbell_mute_email') {
+          const account = await resolveAuthenticatedAccount(storage, c, rawArgs, hosted);
+          const emailId = typeof rawArgs.email_id === 'string' ? rawArgs.email_id : '';
+          if (!emailId) {
+            return c.json(jsonRpcResult(id, toolErr('email_id is required')));
+          }
+          const muted = typeof rawArgs.muted === 'boolean' ? rawArgs.muted : true;
+          const result = await muteEmail(storage, account, emailId, muted);
           return c.json(jsonRpcResult(id, toolOk(result)));
         }
 

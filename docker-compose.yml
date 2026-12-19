@@ -10,7 +10,17 @@ services:
       DATA_DIR: "/data"
       PUBLIC_BASE_URL: "${PUBLIC_BASE_URL:-http://localhost:8787}"
       CRON_SECRET: "${CRON_SECRET:-}"
+      READBELL_ACTION_SECRET: "${READBELL_ACTION_SECRET:-}"
       ALLOW_LOCAL_WEBHOOKS: "${ALLOW_LOCAL_WEBHOOKS:-false}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_SECURE: "${SMTP_SECURE:-false}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      EMAIL_PROVIDER: "${EMAIL_PROVIDER:-}"
+      EMAIL_API_KEY: "${EMAIL_API_KEY:-}"
+      EMAIL_FROM: "${EMAIL_FROM:-}"
     volumes:
       - readbell_data:/data
 

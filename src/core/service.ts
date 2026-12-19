@@ -5,6 +5,7 @@ import type {
   AlertChannel,
   AlertTargetRecord,
   EmailRecord,
+  EngagementState,
   EventRecord,
   EventType,
 } from '../types.js';
@@ -36,6 +37,12 @@ export const WrapEmailSchema = z
     subject: z.string().trim().max(300).optional(),
     provider_hint: z.string().trim().max(80).optional(),
     track_clicks: z.boolean().optional().default(true),
+    pixel_mode: z
+      .enum(['clean', 'signature_badge', 'classic'])
+      .optional()
+      .default('clean'),
+    badge_text: z.string().trim().min(1).max(60).optional(),
+    privacy_mode: z.boolean().optional().default(false),
     unopened_timeout_hours: z.number().int().min(0).max(720).optional().default(72),
   })
   .refine(
@@ -46,10 +53,11 @@ export const WrapEmailSchema = z
   );
 
 export const CreateAlertSchema = z.object({
-  channel: z.enum(['webhook', 'telegram', 'ntfy', 'discord', 'slack']),
+  channel: z.enum(['email', 'webhook', 'telegram', 'ntfy', 'discord', 'slack']),
   destination: z.string().trim().min(1).max(1000),
   secret: z.string().trim().min(1).max(256).optional(),
   human_only: z.boolean().optional().default(true),
+  cooldown_minutes: z.number().int().min(0).max(1440).optional().default(15),
   events: z
     .array(
       z.enum([
@@ -121,9 +129,10 @@ export async function registerAccount(
     key_prefix: keyPrefix,
     mcp_url: `${cleanBase}/mcp`,
     rest_base_url: cleanBase,
+    console_url: `${cleanBase}/app`,
     created_at: new Date(now).toISOString(),
     instructions:
-      'Store api_key securely. Pass it as Authorization: Bearer <api_key> for REST or api_key in MCP tool calls. Call /v1/track (or readbell_wrap_email) before sending via Gmail, Yahoo, Proton, Outlook, Composio, or SMTP with HTML enabled.',
+      'Store api_key securely. Pass it as Authorization: Bearer <api_key> for REST or MCP. Call /v1/track (or readbell_wrap_email) before sending via Gmail, Yahoo, Proton, Outlook, Composio, or SMTP with HTML enabled. Configure email/push alerts via /v1/alerts or open /app for live notifications.',
   };
 }
 
@@ -132,10 +141,15 @@ export async function wrapEmail(
   account: AccountRecord,
   baseUrl: string,
   rawInput: unknown,
-  hosted?: { minimize: boolean; allowedClick: (destination: URL) => boolean }
+  hosted?: {
+    minimize?: boolean;
+    maxLinks?: number;
+    allowedClick: (destination: URL) => boolean;
+  }
 ): Promise<{
   email_id: string;
   pixel_url: string;
+  pixel_mode: string;
   tracked_html: string;
   tracked_links: TrackedLinkSummary[];
   unopened_timeout_hours: number;
@@ -152,13 +166,18 @@ export async function wrapEmail(
 
   const now = Date.now();
   const emailId = randomId('em', 10);
+  const scrubMetadata = Boolean(hosted?.minimize) || parsed.data.privacy_mode;
 
   await storage.createEmail({
     id: emailId,
     account_id: account.id,
-    recipient_hint: hosted?.minimize ? null : parsed.data.recipient_hint ?? null,
-    subject: hosted?.minimize ? null : parsed.data.subject ?? null,
-    provider_hint: hosted?.minimize ? null : parsed.data.provider_hint ?? null,
+    recipient_hint: scrubMetadata
+      ? null
+      : parsed.data.recipient_hint?.slice(0, 120) ?? null,
+    subject: scrubMetadata ? null : parsed.data.subject?.slice(0, 140) ?? null,
+    provider_hint: scrubMetadata
+      ? null
+      : parsed.data.provider_hint?.slice(0, 40) ?? null,
     track_clicks: parsed.data.track_clicks ? 1 : 0,
     unopened_timeout_hours: parsed.data.unopened_timeout_hours,
     created_at: now,
@@ -167,9 +186,13 @@ export async function wrapEmail(
     human_open_count: 0,
     total_open_count: 0,
     click_count: 0,
+    human_click_count: 0,
     hot_interest_notified: 0,
     unopened_timeout_notified: 0,
     replied_at: null,
+    muted: 0,
+    last_alerted_at: null,
+    pixel_mode: parsed.data.pixel_mode,
   });
 
   const instrumented = await instrumentEmail({
@@ -178,8 +201,10 @@ export async function wrapEmail(
     baseUrl,
     emailId,
     trackClicks: parsed.data.track_clicks,
+    pixelMode: parsed.data.pixel_mode,
+    badgeText: parsed.data.badge_text,
     allowLink: hosted?.allowedClick,
-    maxLinks: hosted ? 8 : undefined,
+    maxLinks: hosted?.maxLinks,
     registerLink: async (targetUrl, label) => {
       const linkId = randomId('lnk', 8);
       await storage.createLink({
@@ -187,7 +212,7 @@ export async function wrapEmail(
         email_id: emailId,
         account_id: account.id,
         target_url: targetUrl,
-        label: hosted?.minimize ? null : label,
+        label: scrubMetadata ? null : label?.slice(0, 80) ?? null,
         click_count: 0,
         created_at: now,
       });
@@ -198,6 +223,7 @@ export async function wrapEmail(
   return {
     email_id: emailId,
     pixel_url: instrumented.pixelUrl,
+    pixel_mode: instrumented.pixelMode,
     tracked_html: instrumented.trackedHtml,
     tracked_links: instrumented.trackedLinks,
     unopened_timeout_hours: parsed.data.unopened_timeout_hours,
@@ -205,13 +231,63 @@ export async function wrapEmail(
   };
 }
 
-export function serializeEmail(e: EmailRecord) {
+export function computeEngagementState(
+  email: EmailRecord,
+  events?: EventRecord[]
+): EngagementState {
+  if (email.replied_at !== null) return 'replied';
+  if ((email.human_click_count ?? 0) > 0) return 'clicked';
+  if (email.human_open_count > 0) return 'opened_human_likely';
+  if (email.total_open_count > 0) {
+    if (events && events.length > 0) {
+      const hasProxy = events.some(
+        (ev) =>
+          ev.classification === 'apple_mpp_prefetch' ||
+          ev.classification === 'privacy_proxy_prefetch'
+      );
+      if (hasProxy) return 'proxied_prefetch_only';
+    }
+    return 'scanner_only';
+  }
+  return 'no_signal_yet';
+}
+
+export function signalNoteFor(
+  state: EngagementState,
+  imageTrackingLikelyBlocked: boolean
+): string {
+  if (imageTrackingLikelyBlocked) {
+    return 'Recipient engaged (clicked or replied) without loading images — remote tracking pixels are blocked in their client.';
+  }
+  switch (state) {
+    case 'replied':
+      return 'Reply recorded. Follow-up timeout is cancelled.';
+    case 'clicked':
+      return 'Likely human link click recorded (stronger intent signal than image opens).';
+    case 'opened_human_likely':
+      return 'Likely human open recorded via image load. Probabilistic signal, not proof a person read every word.';
+    case 'proxied_prefetch_only':
+      return 'Only background privacy-proxy prefetches (such as Apple MPP or Proton) were seen; human open timing is hidden.';
+    case 'scanner_only':
+      return 'Only automated security scanner or self-open hits were seen so far.';
+    case 'no_signal_yet':
+    default:
+      return 'No open or click signal recorded yet. Mail clients often block remote images by default; no signal does not mean unread.';
+  }
+}
+
+export function serializeEmail(e: EmailRecord, events?: EventRecord[]) {
+  const engagementState = computeEngagementState(e, events);
+  const humanClickCount = e.human_click_count ?? 0;
+  const imageTrackingLikelyBlocked =
+    e.human_open_count === 0 && (e.replied_at !== null || humanClickCount > 0);
   return {
     email_id: e.id,
     recipient_hint: e.recipient_hint,
     subject: e.subject,
     provider_hint: e.provider_hint,
     track_clicks: Boolean(e.track_clicks),
+    pixel_mode: e.pixel_mode ?? 'clean',
     unopened_timeout_hours: e.unopened_timeout_hours,
     created_at: new Date(e.created_at).toISOString(),
     first_human_open_at: e.first_human_open_at
@@ -223,9 +299,17 @@ export function serializeEmail(e: EmailRecord) {
     human_open_count: e.human_open_count,
     total_open_count: e.total_open_count,
     click_count: e.click_count,
+    human_click_count: humanClickCount,
     hot_interest_notified: Boolean(e.hot_interest_notified),
     unopened_timeout_notified: Boolean(e.unopened_timeout_notified),
     replied_at: e.replied_at ? new Date(e.replied_at).toISOString() : null,
+    muted: Boolean(e.muted),
+    last_alerted_at: e.last_alerted_at
+      ? new Date(e.last_alerted_at).toISOString()
+      : null,
+    engagement_state: engagementState,
+    image_tracking_likely_blocked: imageTrackingLikelyBlocked,
+    signal_note: signalNoteFor(engagementState, imageTrackingLikelyBlocked),
   };
 }
 
@@ -282,6 +366,13 @@ export function serializeAlertTarget(t: AlertTargetRecord) {
     human_only: Boolean(t.human_only),
     events,
     enabled: Boolean(t.enabled),
+    verified: Boolean(t.verified ?? 1),
+    cooldown_minutes: t.cooldown_minutes ?? 15,
+    consecutive_failures: t.consecutive_failures ?? 0,
+    last_error: t.last_error ?? null,
+    last_delivered_at: t.last_delivered_at
+      ? new Date(t.last_delivered_at).toISOString()
+      : null,
     created_at: new Date(t.created_at).toISOString(),
   };
 }
@@ -291,6 +382,18 @@ function validateAlertDestination(
   destination: string,
   allowLocalWebhooks: boolean
 ): string {
+  if (channel === 'email') {
+    const clean = destination.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean) || clean.length > 254) {
+      throw new ServiceError(
+        400,
+        'invalid_destination',
+        'Provide a valid email address'
+      );
+    }
+    return clean;
+  }
+
   if (channel === 'webhook' || channel === 'discord' || channel === 'slack') {
     const check = validatePublicUrl(destination, allowLocalWebhooks);
     if (!check.ok) {
@@ -324,7 +427,11 @@ function validateAlertDestination(
     try {
       parsed = JSON.parse(trimmed) as { bot_token?: string; chat_id?: string };
     } catch {
-      throw new ServiceError(400, 'invalid_destination', 'Invalid Telegram JSON destination');
+      throw new ServiceError(
+        400,
+        'invalid_destination',
+        'Invalid Telegram JSON destination'
+      );
     }
     if (!parsed.bot_token || !parsed.chat_id) {
       throw new ServiceError(
@@ -351,7 +458,12 @@ export async function addAlertTarget(
   storage: StorageAdapter,
   account: AccountRecord,
   rawInput: unknown,
-  allowLocalWebhooks: boolean
+  allowLocalWebhooks: boolean,
+  options?: {
+    verificationRequired?: boolean;
+    maxTargets?: number;
+    onVerificationToken?: (token: string, destination: string) => void;
+  }
 ) {
   const parsed = CreateAlertSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -369,6 +481,18 @@ export async function addAlertTarget(
   );
 
   const now = Date.now();
+  const needsVerify =
+    parsed.data.channel === 'email' && Boolean(options?.verificationRequired);
+  let rawVerifyToken: string | null = null;
+  let tokenHash: string | null = null;
+  let expiresAt: number | null = null;
+
+  if (needsVerify) {
+    rawVerifyToken = randomId('vfy', 24);
+    tokenHash = await sha256Hex(rawVerifyToken);
+    expiresAt = now + 3600_000;
+  }
+
   const record: AlertTargetRecord = {
     id: randomId('alrt', 8),
     account_id: account.id,
@@ -381,9 +505,19 @@ export async function addAlertTarget(
     ),
     enabled: 1,
     created_at: now,
+    verified: needsVerify ? 0 : 1,
+    verification_token_hash: tokenHash,
+    verification_expires_at: expiresAt,
+    cooldown_minutes: parsed.data.cooldown_minutes,
+    consecutive_failures: 0,
+    last_error: null,
+    last_delivered_at: null,
   };
 
-  await storage.createAlertTarget(record);
+  await storage.createAlertTarget(record, options?.maxTargets);
+  if (rawVerifyToken && options?.onVerificationToken) {
+    options.onVerificationToken(rawVerifyToken, normalizedDestination);
+  }
   return serializeAlertTarget(record);
 }
 
@@ -401,7 +535,7 @@ export async function getEmailStatus(
     storage.listEvents({ accountId: account.id, emailId: email.id, limit: 100 }),
   ]);
   return {
-    ...serializeEmail(email),
+    ...serializeEmail(email, events),
     links: links.map((l) => ({
       link_id: l.id,
       target_url: l.target_url,
@@ -427,5 +561,22 @@ export async function markEmailReplied(
     email_id: email.id,
     replied_at: new Date(now).toISOString(),
     unopened_timeout_cancelled: true,
+  };
+}
+
+export async function muteEmail(
+  storage: StorageAdapter,
+  account: AccountRecord,
+  emailId: string,
+  muted: boolean
+) {
+  const email = await storage.getEmailById(emailId);
+  if (!email || email.account_id !== account.id) {
+    throw new ServiceError(404, 'not_found', `Email ${emailId} not found`);
+  }
+  await storage.updateEmailStats(email.id, { muted: muted ? 1 : 0 });
+  return {
+    email_id: email.id,
+    muted,
   };
 }

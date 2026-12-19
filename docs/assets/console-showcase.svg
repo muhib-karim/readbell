@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 500" fill="none" role="img" aria-label="readBell Live Browser Console /app and anti-heuristic pixel modes showcase">
+  <defs>
+    <clipPath id="console-clip">
+      <rect x="1" y="1" width="1278" height="498" rx="18"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#console-clip)">
+    <rect x="0" y="0" width="1280" height="500" fill="#FFFFFF"/>
+    <rect x="0" y="0" width="1280" height="5" fill="#C62828"/>
+
+    <!-- Header -->
+    <text x="44" y="50" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="700" letter-spacing="1.4">PRODUCT TOUR &#183; v0.2.0</text>
+    <text x="44" y="84" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="25" font-weight="700" letter-spacing="-0.5">Live Console (/app) &amp; Anti-Heuristic Tracking Modes</text>
+
+    <!-- LEFT PANEL: Live Console (/app) mockup -->
+    <rect x="44" y="108" width="698" height="354" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <!-- Console top bar -->
+    <rect x="44" y="108" width="698" height="50" rx="14" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.5"/>
+    <rect x="44" y="140" width="698" height="18" fill="#FFFFFF"/>
+    <line x1="44" y1="158" x2="742" y2="158" stroke="#E5E7EB" stroke-width="1"/>
+    <circle cx="68" cy="133" r="6" fill="#C62828"/>
+    <text x="84" y="138" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="15" font-weight="700">readBell Console</text>
+    <rect x="220" y="121" width="90" height="24" rx="12" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="265" y="137" text-anchor="middle" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600">Live polling</text>
+    <rect x="598" y="120" width="128" height="26" rx="8" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1"/>
+    <text x="662" y="137" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600">Browser Push On</text>
+
+    <!-- Tracked Emails cards -->
+    <text x="64" y="186" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">TRACKED EMAILS</text>
+
+    <!-- Row 1: Opened Likely Human -->
+    <rect x="64" y="198" width="414" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="80" y="222" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Q4 Proposal &#183; Acme Corp</text>
+    <rect x="304" y="208" width="160" height="22" rx="11" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="384" y="223" text-anchor="middle" fill="#C62828" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">Opened &#183; Likely Human</text>
+    <text x="80" y="242" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">2 opens &#183; 1 click &#183; mode: clean</text>
+    <rect x="80" y="249" width="76" height="16" rx="4" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="0.8"/>
+    <text x="118" y="261" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">Mute Alerts</text>
+    <rect x="164" y="249" width="84" height="16" rx="4" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="0.8"/>
+    <text x="206" y="261" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">Mark Replied</text>
+
+    <!-- Row 2: Clicked -->
+    <rect x="64" y="280" width="414" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="80" y="304" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Enterprise Pricing Sheet</text>
+    <rect x="372" y="290" width="92" height="22" rx="11" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="418" y="305" text-anchor="middle" fill="#C62828" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">Clicked</text>
+    <text x="80" y="324" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">1 open &#183; 2 clicks &#183; signature_badge</text>
+    <rect x="80" y="331" width="76" height="16" rx="4" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="0.8"/>
+    <text x="118" y="343" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">Mute Alerts</text>
+    <rect x="164" y="331" width="84" height="16" rx="4" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="0.8"/>
+    <text x="206" y="343" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">Mark Replied</text>
+
+    <!-- Row 3: Proxy Prefetch Only -->
+    <rect x="64" y="362" width="414" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="80" y="386" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700">Intro Follow-Up</text>
+    <rect x="318" y="372" width="146" height="22" rx="11" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+    <text x="391" y="387" text-anchor="middle" fill="#92400E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600">Proxy Prefetch Only</text>
+    <text x="80" y="406" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">0 human opens &#183; Apple MPP dropped</text>
+    <rect x="80" y="413" width="76" height="16" rx="4" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="0.8"/>
+    <text x="118" y="425" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">Mute Alerts</text>
+    <rect x="164" y="413" width="84" height="16" rx="4" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="0.8"/>
+    <text x="206" y="425" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="600">Mark Replied</text>
+
+    <!-- Right mini column inside Console: Notification Channels -->
+    <text x="496" y="186" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="0.8">ALERT CHANNELS</text>
+
+    <rect x="496" y="198" width="228" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="512" y="222" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">Email Alert</text>
+    <rect x="650" y="207" width="60" height="20" rx="10" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="680" y="221" text-anchor="middle" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600">Active</text>
+    <text x="512" y="242" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.2">Double opt-in &#183; 15m cool</text>
+    <text x="512" y="259" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">RFC 8058 unsubscribe</text>
+
+    <rect x="496" y="280" width="228" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="512" y="304" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">ntfy Push</text>
+    <rect x="650" y="289" width="60" height="20" rx="10" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="680" y="303" text-anchor="middle" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600">Active</text>
+    <text x="512" y="324" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.2">my-readbell-alerts</text>
+    <text x="512" y="341" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">Human opens &amp; clicks</text>
+
+    <rect x="496" y="362" width="228" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="512" y="386" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13" font-weight="700">Slack / Webhook</text>
+    <rect x="646" y="371" width="64" height="20" rx="10" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="1"/>
+    <text x="678" y="385" text-anchor="middle" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" font-weight="600">Signed</text>
+    <text x="512" y="406" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.2">HMAC-SHA256 verified</text>
+    <text x="512" y="423" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10">Also Discord &#183; Telegram</text>
+
+    <!-- RIGHT PANEL: Anti-Heuristic Tracking Modes -->
+    <rect x="766" y="108" width="470" height="354" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="790" y="140" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="0.8">ANTI-HEURISTIC TRACKING MODES</text>
+
+    <!-- Mode 1: clean -->
+    <rect x="790" y="156" width="422" height="72" rx="10" fill="#FFFFFF" stroke="#F5C2C2" stroke-width="1.5"/>
+    <rect x="790" y="156" width="5" height="72" rx="2" fill="#C62828"/>
+    <text x="810" y="182" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700">clean</text>
+    <rect x="868" y="166" width="70" height="20" rx="10" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="903" y="180" text-anchor="middle" fill="#C62828" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10" font-weight="700">DEFAULT</text>
+    <text x="810" y="203" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12">2&#215;2 transparent PNG (&gt;180 B) at /a/:id.png</text>
+    <text x="810" y="220" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.2">No width="1" &#183; No opacity:0 &#183; Beats clipping</text>
+
+    <!-- Mode 2: signature_badge -->
+    <rect x="790" y="238" width="422" height="72" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="810" y="264" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700">signature_badge</text>
+    <rect x="960" y="248" width="110" height="20" rx="10" fill="#F8F9FA" stroke="#D1D5DB" stroke-width="1"/>
+    <text x="1015" y="262" text-anchor="middle" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="10" font-weight="600">Spark-Resilient</text>
+    <!-- Mini 16x16 badge icon preview -->
+    <g transform="translate(1174, 250)">
+      <rect width="20" height="20" rx="5" fill="#C62828"/>
+      <rect x="3" y="5" width="14" height="10" rx="2" stroke="#FFFFFF" stroke-width="1.3"/>
+      <path d="M4.5 6.5L10 10.5L15.5 6.5" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round"/>
+    </g>
+    <text x="810" y="285" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12">Visible 16&#215;16 brand badge PNG at /a/b_:id.png</text>
+    <text x="810" y="302" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.2">355 B &#183; Survives 1&#215;1 pixel strippers</text>
+
+    <!-- Mode 3: classic -->
+    <rect x="790" y="320" width="422" height="58" rx="10" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1.2"/>
+    <text x="810" y="344" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="700">classic</text>
+    <text x="888" y="344" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12">Legacy 1&#215;1 transparent GIF at /p/:id.gif</text>
+    <text x="810" y="365" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.2">Full backward compatibility with v0.1.0</text>
+
+    <!-- Signal Honesty Callout -->
+    <rect x="790" y="388" width="422" height="58" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.2"/>
+    <text x="808" y="410" fill="#92400E" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700">SIGNAL HONESTY</text>
+    <text x="808" y="429" fill="#92400E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="11.5">no_signal_yet never proves unread. Pair pixels with click tracking.</text>
+  </g>
+  <rect x="1" y="1" width="1278" height="498" rx="18" stroke="#E5E7EB" stroke-width="1.5"/>
+</svg>

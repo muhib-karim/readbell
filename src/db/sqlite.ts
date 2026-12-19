@@ -9,6 +9,20 @@ import type {
 import type { ListEventsOptions, StorageAdapter } from './adapter.js';
 import { INIT_SCHEMA_STATEMENTS } from './schema.js';
 
+const UPGRADE_ALTERS: readonly string[] = [
+  `ALTER TABLE emails ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE emails ADD COLUMN last_alerted_at INTEGER`,
+  `ALTER TABLE emails ADD COLUMN pixel_mode TEXT NOT NULL DEFAULT 'clean'`,
+  `ALTER TABLE emails ADD COLUMN human_click_count INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE alert_targets ADD COLUMN verified INTEGER NOT NULL DEFAULT 1`,
+  `ALTER TABLE alert_targets ADD COLUMN verification_token_hash TEXT`,
+  `ALTER TABLE alert_targets ADD COLUMN verification_expires_at INTEGER`,
+  `ALTER TABLE alert_targets ADD COLUMN cooldown_minutes INTEGER NOT NULL DEFAULT 15`,
+  `ALTER TABLE alert_targets ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE alert_targets ADD COLUMN last_error TEXT`,
+  `ALTER TABLE alert_targets ADD COLUMN last_delivered_at INTEGER`,
+];
+
 export class SqliteAdapter implements StorageAdapter {
   private readonly db: DatabaseSync;
 
@@ -21,6 +35,19 @@ export class SqliteAdapter implements StorageAdapter {
     for (const stmt of INIT_SCHEMA_STATEMENTS) {
       this.db.exec(stmt);
     }
+    for (const alter of UPGRADE_ALTERS) {
+      try {
+        this.db.exec(alter);
+      } catch (err) {
+        if (!String(err).includes('duplicate column')) throw err;
+      }
+    }
+    this.db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_alert_targets_verify ON alert_targets(verification_token_hash)`
+    );
+    this.db.exec(
+      `CREATE INDEX IF NOT EXISTS idx_events_click_burst ON events(email_id, event_type, ip_hash, created_at)`
+    );
   }
 
   close(): void {
@@ -59,9 +86,10 @@ export class SqliteAdapter implements StorageAdapter {
           id, account_id, recipient_hint, subject, provider_hint,
           track_clicks, unopened_timeout_hours, created_at,
           first_human_open_at, last_human_open_at,
-          human_open_count, total_open_count, click_count,
-          hot_interest_notified, unopened_timeout_notified, replied_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          human_open_count, total_open_count, click_count, human_click_count,
+          hot_interest_notified, unopened_timeout_notified, replied_at,
+          muted, last_alerted_at, pixel_mode
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         email.id,
@@ -77,9 +105,13 @@ export class SqliteAdapter implements StorageAdapter {
         email.human_open_count,
         email.total_open_count,
         email.click_count,
+        email.human_click_count,
         email.hot_interest_notified,
         email.unopened_timeout_notified,
-        email.replied_at ?? null
+        email.replied_at ?? null,
+        email.muted,
+        email.last_alerted_at ?? null,
+        email.pixel_mode
       );
   }
 
@@ -108,9 +140,12 @@ export class SqliteAdapter implements StorageAdapter {
       human_open_count?: number;
       total_open_count?: number;
       click_count?: number;
+      human_click_count?: number;
       hot_interest_notified?: number;
       unopened_timeout_notified?: number;
       replied_at?: number | null;
+      muted?: number;
+      last_alerted_at?: number | null;
     }
   ): Promise<void> {
     const sets: string[] = [];
@@ -136,6 +171,10 @@ export class SqliteAdapter implements StorageAdapter {
       sets.push('click_count = ?');
       values.push(patch.click_count);
     }
+    if ('human_click_count' in patch && patch.human_click_count !== undefined) {
+      sets.push('human_click_count = ?');
+      values.push(patch.human_click_count);
+    }
     if ('hot_interest_notified' in patch && patch.hot_interest_notified !== undefined) {
       sets.push('hot_interest_notified = ?');
       values.push(patch.hot_interest_notified);
@@ -150,6 +189,14 @@ export class SqliteAdapter implements StorageAdapter {
     if ('replied_at' in patch) {
       sets.push('replied_at = ?');
       values.push(patch.replied_at ?? null);
+    }
+    if ('muted' in patch && patch.muted !== undefined) {
+      sets.push('muted = ?');
+      values.push(patch.muted);
+    }
+    if ('last_alerted_at' in patch) {
+      sets.push('last_alerted_at = ?');
+      values.push(patch.last_alerted_at ?? null);
     }
 
     if (sets.length === 0) return;
@@ -167,6 +214,7 @@ export class SqliteAdapter implements StorageAdapter {
         `SELECT * FROM emails
          WHERE replied_at IS NULL
            AND human_open_count = 0
+           AND human_click_count = 0
            AND unopened_timeout_hours > 0
            AND unopened_timeout_notified = 0
            AND (created_at + (unopened_timeout_hours * 3600000)) <= ?
@@ -280,13 +328,33 @@ export class SqliteAdapter implements StorageAdapter {
     return Number(row?.cnt ?? 0);
   }
 
+  async countRecentDistinctClickedLinksByIp(
+    emailId: string,
+    ipHash: string,
+    sinceMs: number
+  ): Promise<number> {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(DISTINCT link_id) AS cnt FROM events
+         WHERE email_id = ?
+           AND event_type = 'email.link_clicked'
+           AND ip_hash = ?
+           AND link_id IS NOT NULL
+           AND created_at >= ?`
+      )
+      .get(emailId, ipHash, sinceMs) as { cnt: number } | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
   async createAlertTarget(target: AlertTargetRecord): Promise<void> {
     this.db
       .prepare(
         `INSERT INTO alert_targets (
           id, account_id, channel, destination, secret,
-          human_only, events_json, enabled, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          human_only, events_json, enabled, created_at,
+          verified, verification_token_hash, verification_expires_at,
+          cooldown_minutes, consecutive_failures, last_error, last_delivered_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         target.id,
@@ -297,8 +365,89 @@ export class SqliteAdapter implements StorageAdapter {
         target.human_only,
         target.events_json,
         target.enabled,
-        target.created_at
+        target.created_at,
+        target.verified,
+        target.verification_token_hash ?? null,
+        target.verification_expires_at ?? null,
+        target.cooldown_minutes,
+        target.consecutive_failures,
+        target.last_error ?? null,
+        target.last_delivered_at ?? null
       );
+  }
+
+  async getAlertTargetById(
+    id: string,
+    accountId: string
+  ): Promise<AlertTargetRecord | null> {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM alert_targets WHERE id = ? AND account_id = ? LIMIT 1`
+      )
+      .get(id, accountId) as AlertTargetRecord | undefined;
+    return row ?? null;
+  }
+
+  async verifyAlertTargetByTokenHash(
+    tokenHash: string,
+    nowMs: number
+  ): Promise<AlertTargetRecord | null> {
+    const existing = this.db
+      .prepare(
+        `SELECT * FROM alert_targets
+         WHERE verification_token_hash = ? AND (verification_expires_at IS NULL OR verification_expires_at >= ?)
+         LIMIT 1`
+      )
+      .get(tokenHash, nowMs) as AlertTargetRecord | undefined;
+    if (!existing) return null;
+    this.db
+      .prepare(
+        `UPDATE alert_targets
+         SET verified = 1, verification_token_hash = NULL, verification_expires_at = NULL
+         WHERE id = ?`
+      )
+      .run(existing.id);
+    return {
+      ...existing,
+      verified: 1,
+      verification_token_hash: null,
+      verification_expires_at: null,
+    };
+  }
+
+  async updateAlertTargetHealth(
+    id: string,
+    patch: {
+      consecutive_failures: number;
+      enabled?: number;
+      last_error: string | null;
+      last_delivered_at?: number | null;
+    }
+  ): Promise<void> {
+    const sets = ['consecutive_failures = ?', 'last_error = ?'];
+    const values: (string | number | null)[] = [
+      patch.consecutive_failures,
+      patch.last_error,
+    ];
+    if (patch.enabled !== undefined) {
+      sets.push('enabled = ?');
+      values.push(patch.enabled);
+    }
+    if ('last_delivered_at' in patch) {
+      sets.push('last_delivered_at = ?');
+      values.push(patch.last_delivered_at ?? null);
+    }
+    values.push(id);
+    this.db
+      .prepare(`UPDATE alert_targets SET ${sets.join(', ')} WHERE id = ?`)
+      .run(...values);
+  }
+
+  async disableAlertTargetById(id: string): Promise<boolean> {
+    const res = this.db
+      .prepare(`UPDATE alert_targets SET enabled = 0 WHERE id = ?`)
+      .run(id);
+    return Number(res.changes ?? 0) > 0;
   }
 
   async listAlertTargets(accountId: string): Promise<AlertTargetRecord[]> {

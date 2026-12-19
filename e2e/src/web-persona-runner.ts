@@ -799,7 +799,7 @@ async function main() {
         const emailPage = await context!.newPage();
 
         const pixelResponsePromise = emailPage.waitForResponse(
-          (res) => res.url().includes(`/p/${tracked.email_id}.gif`),
+          (res) => res.url().includes(`/a/${tracked.email_id}.png`),
           { timeout: 10000 }
         );
         await emailPage.setContent(tracked.tracked_html, {
@@ -810,19 +810,18 @@ async function main() {
           throw new Error(`Pixel returned HTTP ${pixelRes.status()}`);
         }
         const contentType = pixelRes.headers()['content-type'] ?? '';
-        if (!contentType.includes('image/gif')) {
+        if (!contentType.includes('image/png')) {
           throw new Error(`Pixel returned unexpected Content-Type: ${contentType}`);
         }
 
         const pixelBox = await emailPage.locator('img').first().boundingBox();
-        // Bounding boxes may round a CSS pixel slightly upward on mobile browsers.
-        const pixelLimit = 1 + 0.0001;
+        const pixelLimit = 2 + 0.05;
         if (pixelBox && (pixelBox.width > pixelLimit || pixelBox.height > pixelLimit)) {
           pushFinding({
             category: 'ux',
             severity: 'high',
             confidence: 'high',
-            title: 'Tracking pixel is visibly rendered larger than 1x1px',
+            title: 'Tracking pixel is visibly rendered larger than 2x2px',
             detail: `Pixel bounding box is ${pixelBox.width}x${pixelBox.height}px`,
           });
         }

@@ -78,8 +78,8 @@
         <nav class="site-nav" aria-label="Primary">
           <a href="#workbench">Setup</a>
           <a href="#signals" class="nav-hide-xs">Signals</a>
-          <a href="#compare">Compare</a>
-          <a href="#hosting" class="nav-hide-xs">Pricing</a>
+          <a href="#clients" class="nav-hide-xs">Clients</a>
+          <a href="https://readbell.muhibkarim.me/app">Console</a>
           <a
             href="https://github.com/muhib-karim/readbell"
             target="_blank"
@@ -96,10 +96,11 @@
         <div class="container hero-inner">
           <h1>Email tracking for AI agents.</h1>
           <p class="hero-copy">
-            Open tracking, bot filtering, and push alerts for any mailbox.
+            Clean open tracking, click detection, bot filtering, and email or push alerts for any mailbox.
           </p>
           <div class="hero-action">
             <a class="btn-primary" href="#workbench">Connect your agent</a>
+            <a class="btn-secondary-hero" href="https://readbell.muhibkarim.me/app">Open Live Console</a>
           </div>
 
           <div class="workbench" id="workbench">
@@ -246,12 +247,13 @@
                       </button>
                       <span class="copy-tip" role="status"></span>
                     </span>
-                    <pre class="code-well" tabindex="0"><code id="code-rest">curl -s -X POST https://readbell.muhibkarim.me/v1/register -d '{"label":"my-agent"}'
+                    <pre class="code-well" tabindex="0"><code id="code-rest">curl -s -X POST https://readbell.muhibkarim.me/v1/register \
+  -H "User-Agent: my-agent/1.0" -d '{"label":"my-agent"}'
 
 curl -s -X POST https://readbell.muhibkarim.me/v1/track \
   -H "Authorization: Bearer rb_live_..." \
   -H "Content-Type: application/json" \
-  -d '{"text":"Proposal: https://example.com/q3","recipient_hint":"alice@example.com"}'</code></pre>
+  -d '{"text":"Proposal: https://example.com/q3","recipient_hint":"alice@example.com","pixel_mode":"clean"}'</code></pre>
                   </div>
                 </div>
               </div>
@@ -429,29 +431,76 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
           <h2>Built for agent workflows</h2>
           <div class="cap-grid">
             <div class="cap-cell">
-              <h3>Any mailbox</h3>
+              <h3>Anti-heuristic pixels</h3>
               <p>
-                Gmail, Yahoo, Proton, Outlook, Composio, or SMTP.
+                Defaults to a 2×2 transparent PNG, plus a Spark-resilient 16×16 signature badge and click tracking.
               </p>
             </div>
             <div class="cap-cell">
-              <h3>Bot filtering</h3>
+              <h3>Bot &amp; MPP filtering</h3>
               <p>
-                Drops Apple MPP preloads and corporate link scanners.
+                Separates Apple MPP preloads, Proton proxies, and Safe Links click bursts from human signals.
               </p>
             </div>
             <div class="cap-cell">
-              <h3>Instant push</h3>
+              <h3>Email, push &amp; console</h3>
               <p>
-                Telegram, ntfy, Discord, Slack, or signed webhooks.
+                Double opt-in email alerts, Browser Push in /app, ntfy, Slack, Discord, Telegram, and verified webhooks.
               </p>
             </div>
             <div class="cap-cell">
-              <h3>Private by design</h3>
+              <h3>Honest by design</h3>
               <p>
-                Bodies stay in memory and are never stored.
+                Bodies stay in memory and are never stored. No open never means unread; opens are probabilistic estimates.
               </p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="clients">
+        <div class="container">
+          <h2>Email client compatibility &amp; honest limits</h2>
+          <p class="section-lead">
+            Different inboxes handle images and links differently. Pair Clean Mode with Click Tracking or Signature Badge for reliable visibility.
+          </p>
+          <div class="table-scroll" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Mail client</th>
+                  <th scope="col">Pixel behavior</th>
+                  <th scope="col">readBell signal strategy</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Gmail (Web / Mobile)</strong></td>
+                  <td>Auto-loads via GoogleImageProxy when sender/domain is trusted</td>
+                  <td>Clean 2×2 PNG + top-of-body placement &gt;75 KB + click tracking</td>
+                </tr>
+                <tr>
+                  <td><strong>Spark Mail</strong></td>
+                  <td>Strips 1×1 tracking pixels by default; allows standard images</td>
+                  <td>Clean 2×2 PNG (&gt;180 B) or <strong>Signature Badge (16×16)</strong> + click tracking</td>
+                </tr>
+                <tr>
+                  <td><strong>Apple Mail (MPP)</strong></td>
+                  <td>Prefetches remote images via iCloud relay on arrival</td>
+                  <td>Classified as <code>apple_mpp_prefetch</code>; Private Relay clicks stay human</td>
+                </tr>
+                <tr>
+                  <td><strong>Outlook / M365</strong></td>
+                  <td>Classic blocks images by default; Defender Safe Links scans URLs</td>
+                  <td>Click burst/timing/header scanner filter + reply &amp; implied-block alerts</td>
+                </tr>
+                <tr>
+                  <td><strong>Proton / Thunderbird</strong></td>
+                  <td>Blocks trackers or all remote images by default</td>
+                  <td>No remote pixel can fire; use Click Tracking + Reply marking + <code>signal_note</code></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -526,6 +575,15 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
               >
                 Deploy to Cloudflare
               </a>
+              &nbsp;&middot;&nbsp;
+              <a
+                class="link-action"
+                href="https://github.com/muhib-karim/readbell/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download releases
+              </a>
             </div>
             <div class="host-col host-col-featured">
               <div class="plan-head">
@@ -533,7 +591,7 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
                 <span class="plan-price">US$5/mo</span>
               </div>
               <p>
-                Up to 2,500 email-tracking requests and 10,000 tracked events per account per day. Hosted alerts support up to two operator-approved webhook destinations per account. Click tracking also requires approval.
+                Up to 2,500 email-tracking requests, 25,000 tracked events, and 25 notification channels per day (verified email alerts, Browser Push, ntfy, Slack, Discord, Telegram, verified webhooks, and safe HTTPS click tracking).
               </p>
               <p>The base price is in US dollars. Stripe may offer your local currency at checkout.</p>
               <a id="btn-buy-pro" class="btn-primary" rel="noreferrer" href="https://buy.stripe.com/3cI4gAcPQeXR9rkazjfAc00">Get readBell Pro</a>
@@ -556,6 +614,8 @@ PUBLIC_BASE_URL=https://track.yourdomain.com docker compose up -d</code></pre>
           </a>
           <a href="llms.txt">llms.txt</a>
           <a href="SKILL.md">SKILL.md</a>
+          <a href="https://github.com/muhib-karim/readbell/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://readbell.muhibkarim.me/app">Console</a>
           <a rel="noreferrer" href="https://billing.stripe.com/p/login/3cI4gAcPQeXR9rkazjfAc00">Manage Billing</a>
           <a href="privacy.html">Privacy &amp; Terms</a>
           <a href="mailto:contact@muhibkarim.me">Support</a>

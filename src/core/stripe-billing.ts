@@ -29,7 +29,16 @@ function externalId(value: unknown, prefix: string): string | null {
   return typeof raw === 'string' && raw.length <= 150 && raw.startsWith(prefix) && /^[a-zA-Z0-9_]+$/.test(raw) ? raw : null;
 }
 const CLAIM_WINDOW_MS = 24 * 3600_000;
-const SUPPORTED_EVENTS = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.payment_failed', 'invoice.paid']);
+const SUPPORTED_EVENTS = new Set([
+  'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'invoice.payment_failed',
+  'invoice.paid',
+  'charge.refunded',
+  'refund.created',
+]);
 function invalidSignature() { return new ServiceError(400, 'invalid_stripe_signature', 'A current, valid Stripe signature is required.'); }
 
 export async function verifyStripeSignature(body: Uint8Array, header: string | undefined, secret: string, nowMs: number): Promise<void> {
@@ -166,6 +175,62 @@ export function createStripeBilling(config: StripeConfig, store: BillingStore, o
         const sessionId = externalId(payload.id, expectedSessionPrefix);
         const checkout = sessionId ? await inspectCheckout(sessionId) : null;
         await store.record(checkout?.state ?? null, checkout?.claim, receipt);
+        return;
+      }
+      if (event.type === 'charge.refunded' || event.type === 'refund.created') {
+        const chargeId =
+          event.type === 'charge.refunded'
+            ? externalId(payload.id, 'ch_')
+            : externalId(payload.charge, 'ch_');
+        const resolvedCharge = chargeId
+          ? await stripe(`charges/${encodeURIComponent(chargeId)}`)
+          : null;
+        const isFullRefund = Boolean(
+          resolvedCharge &&
+            resolvedCharge.refunded === true &&
+            integer(resolvedCharge.amount) &&
+            integer(resolvedCharge.amount_refunded) &&
+            resolvedCharge.amount_refunded >= resolvedCharge.amount
+        );
+        if (!isFullRefund) {
+          await store.record(null, undefined, receipt);
+          return;
+        }
+        const invoiceId = externalId(resolvedCharge?.invoice, 'in_');
+        const invoice = invoiceId
+          ? await stripe(`invoices/${encodeURIComponent(invoiceId)}`)
+          : null;
+        const subId = externalId(
+          invoice?.subscription ??
+            object(object(invoice?.parent).subscription_details).subscription,
+          'sub_'
+        );
+        if (!subId || !(await store.hasSubscription(subId))) {
+          await store.record(null, undefined, receipt);
+          return;
+        }
+        const observedAt = clock();
+        const subRaw = await stripe(
+          `subscriptions/${encodeURIComponent(subId)}?${new URLSearchParams([['expand[]', 'latest_invoice']])}`
+        );
+        const current = snapshot(subRaw, observedAt);
+        if (!current || current.subscriptionId !== subId) {
+          throw new ServiceError(
+            503,
+            'billing_verification_unavailable',
+            'Could not verify subscription state.'
+          );
+        }
+        const latestInvoiceId = externalId(subRaw.latest_invoice, 'in_');
+        const refundedLatest = !latestInvoiceId || latestInvoiceId === invoiceId;
+        const nextSnapshot: BillingSnapshot = refundedLatest
+          ? {
+              ...current,
+              status: current.status === 'canceled' ? 'canceled' : 'refunded',
+              plan: 'free',
+            }
+          : current;
+        await store.record(nextSnapshot, undefined, receipt);
         return;
       }
       const subId = event.type.startsWith('customer.subscription.') ? externalId(payload.id, 'sub_')

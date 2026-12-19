@@ -41,11 +41,12 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     return { res, json: (await res.json()) as Record<string, any> };
   }
 
-  it('exposes GET /mcp metadata, initialize, and tools/list', async () => {
+  it('exposes GET /mcp metadata, initialize, and 7 tools/list', async () => {
     const meta = await app.request('/mcp');
     expect(meta.status).toBe(200);
     expect(await meta.json()).toMatchObject({
       name: 'readbell',
+      version: '0.2.0',
       protocol: 'mcp-streamable-http',
     });
 
@@ -55,7 +56,7 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       method: 'initialize',
       params: { protocolVersion: '2025-03-26' },
     });
-    expect(init.json.result.serverInfo.name).toBe('readbell');
+    expect(init.json.result.serverInfo).toEqual({ name: 'readbell', version: '0.2.0' });
 
     const listed = await mcpCall({
       jsonrpc: '2.0',
@@ -70,10 +71,11 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       'readbell_list_events',
       'readbell_configure_alerts',
       'readbell_mark_replied',
+      'readbell_mute_email',
     ]);
   });
 
-  it('supports zero-auth register and all authenticated tool auth modes', async () => {
+  it('supports zero-auth register and all authenticated tool auth modes, pixel modes, test alert, and mute', async () => {
     // 1. Register without any auth
     const reg = await mcpCall({
       jsonrpc: '2.0',
@@ -87,7 +89,7 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     const apiKey = reg.json.result.structuredContent.api_key as string;
     expect(apiKey).toMatch(/^rb_live_[0-9a-f]{32}$/);
 
-    // 2. Wrap email using api_key in arguments
+    // 2. Wrap email using api_key in arguments (default clean mode -> /a/<id>.png)
     const wrapArg = await mcpCall({
       jsonrpc: '2.0',
       id: 11,
@@ -103,8 +105,31 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       },
     });
     const emailId = wrapArg.json.result.structuredContent.email_id as string;
+    expect(wrapArg.json.result.structuredContent.pixel_mode).toBe('clean');
     expect(wrapArg.json.result.structuredContent.tracked_html).toContain(
-      `/p/${emailId}.gif`
+      `/a/${emailId}.png`
+    );
+
+    // 2b. Signature badge mode
+    const wrapBadge = await mcpCall(
+      {
+        jsonrpc: '2.0',
+        id: 110,
+        method: 'tools/call',
+        params: {
+          name: 'readbell_wrap_email',
+          arguments: {
+            text: 'Spark client friendly',
+            pixel_mode: 'signature_badge',
+            badge_text: 'Read receipt by Acme',
+          },
+        },
+      },
+      { bearer: apiKey }
+    );
+    const badgeId = wrapBadge.json.result.structuredContent.email_id as string;
+    expect(wrapBadge.json.result.structuredContent.tracked_html).toContain(
+      `/a/b_${badgeId}.png`
     );
 
     // 3. Get email status via Bearer header
@@ -121,8 +146,9 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       { bearer: apiKey }
     );
     expect(statusBearer.json.result.structuredContent.email_id).toBe(emailId);
+    expect(statusBearer.json.result.structuredContent.engagement_state).toBe('no_signal_yet');
 
-    // 4. Configure alerts (add -> list -> delete) via ?token=
+    // 4. Configure alerts (add -> list -> test -> delete) via ?token=
     const addAlert = await mcpCall(
       {
         jsonrpc: '2.0',
@@ -157,6 +183,20 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     );
     expect(listAlerts.json.result.structuredContent.targets).toHaveLength(1);
 
+    const testAlert = await mcpCall(
+      {
+        jsonrpc: '2.0',
+        id: 140,
+        method: 'tools/call',
+        params: {
+          name: 'readbell_configure_alerts',
+          arguments: { action: 'test', target_id: targetId },
+        },
+      },
+      { queryToken: apiKey }
+    );
+    expect(testAlert.json.result.structuredContent.ok).toBe(true);
+
     const delAlert = await mcpCall(
       {
         jsonrpc: '2.0',
@@ -171,7 +211,24 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     );
     expect(delAlert.json.result.structuredContent.deleted).toBe(true);
 
-    // 5. Mark replied and list events
+    // 5. Mute email, mark replied, and list events
+    const muted = await mcpCall(
+      {
+        jsonrpc: '2.0',
+        id: 155,
+        method: 'tools/call',
+        params: {
+          name: 'readbell_mute_email',
+          arguments: { email_id: emailId, muted: true },
+        },
+      },
+      { bearer: apiKey }
+    );
+    expect(muted.json.result.structuredContent).toEqual({
+      email_id: emailId,
+      muted: true,
+    });
+
     const replied = await mcpCall(
       {
         jsonrpc: '2.0',

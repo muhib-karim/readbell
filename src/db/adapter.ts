@@ -29,9 +29,12 @@ export interface StorageAdapter {
       human_open_count?: number;
       total_open_count?: number;
       click_count?: number;
+      human_click_count?: number;
       hot_interest_notified?: number;
       unopened_timeout_notified?: number;
       replied_at?: number | null;
+      muted?: number;
+      last_alerted_at?: number | null;
     }
   ): Promise<void>;
   findDueUnopenedEmails(nowMs: number, limit?: number): Promise<EmailRecord[]>;
@@ -44,8 +47,28 @@ export interface StorageAdapter {
   createEvent(event: EventRecord): Promise<void>;
   listEvents(options: ListEventsOptions): Promise<EventRecord[]>;
   countRecentHumanOpens(emailId: string, sinceMs: number): Promise<number>;
+  countRecentDistinctClickedLinksByIp(
+    emailId: string,
+    ipHash: string,
+    sinceMs: number
+  ): Promise<number>;
 
-  createAlertTarget(target: AlertTargetRecord): Promise<void>;
+  createAlertTarget(target: AlertTargetRecord, maxTargets?: number): Promise<void>;
+  getAlertTargetById(id: string, accountId: string): Promise<AlertTargetRecord | null>;
+  verifyAlertTargetByTokenHash(
+    tokenHash: string,
+    nowMs: number
+  ): Promise<AlertTargetRecord | null>;
+  updateAlertTargetHealth(
+    id: string,
+    patch: {
+      consecutive_failures: number;
+      enabled?: number;
+      last_error: string | null;
+      last_delivered_at?: number | null;
+    }
+  ): Promise<void>;
+  disableAlertTargetById(id: string): Promise<boolean>;
   listAlertTargets(accountId: string): Promise<AlertTargetRecord[]>;
   deleteAlertTarget(id: string, accountId: string): Promise<boolean>;
 }

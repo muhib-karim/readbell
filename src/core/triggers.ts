@@ -1,24 +1,55 @@
 import type { StorageAdapter } from '../db/adapter.js';
 import type {
   AlertPayload,
+  AlertTargetRecord,
   EmailRecord,
   EventRecord,
   EventType,
   FetchLike,
 } from '../types.js';
-import { dispatchAlertsForEvent } from './alerts.js';
+import {
+  dispatchAlert,
+  shouldDispatchToTarget,
+  type DispatchAlertContext,
+} from './alerts.js';
 import { classifyHit } from './classifier.js';
 import { randomId, sha256Hex } from './crypto.js';
+import type { EmailTransport } from './email-transport.js';
 
 const SILENCE_REOPEN_MS = 24 * 60 * 60 * 1000;
 const HOT_INTEREST_WINDOW_MS = 30 * 60 * 1000;
+const CLICK_BURST_WINDOW_MS = 5 * 1000;
 
 export interface HitContext {
   userAgent?: string | null;
   headers?: Record<string, string | undefined>;
   ip?: string | null;
+  method?: string;
   nowMs?: number;
   selfOpenWindowSec?: number;
+}
+
+export interface TriggerDispatchOptions {
+  fetcher?: FetchLike;
+  emailTransport?: EmailTransport;
+  actionSecret?: string;
+  baseUrl?: string;
+}
+
+function toDispatchContext(
+  fetcherOrOptions: FetchLike | TriggerDispatchOptions,
+  nowMs: number
+): DispatchAlertContext {
+  if (typeof fetcherOrOptions === 'function') {
+    return { fetcher: fetcherOrOptions, nowMs };
+  }
+  return {
+    fetcher: fetcherOrOptions.fetcher ?? fetch,
+    emailTransport: fetcherOrOptions.emailTransport,
+    actionSecret: fetcherOrOptions.actionSecret,
+    baseUrl: fetcherOrOptions.baseUrl,
+    nowMs,
+  };
 }
 
 function buildAlertPayload(
@@ -53,11 +84,70 @@ function buildAlertPayload(
   };
 }
 
+async function dispatchTargetsWithControls(
+  storage: StorageAdapter,
+  email: EmailRecord,
+  targets: AlertTargetRecord[],
+  payload: AlertPayload,
+  nowMs: number,
+  dispatchCtx: DispatchAlertContext
+): Promise<boolean> {
+  if (email.muted || targets.length === 0) return false;
+
+  let anyDispatched = false;
+  const deliveries = targets.map(async (target) => {
+    const check = shouldDispatchToTarget(target, payload);
+    if (!check.ok) return;
+
+    if (
+      payload.event === 'email.opened' &&
+      email.last_alerted_at !== null &&
+      target.cooldown_minutes > 0 &&
+      nowMs - email.last_alerted_at < target.cooldown_minutes * 60_000
+    ) {
+      return;
+    }
+
+    const res = await dispatchAlert(target, payload, dispatchCtx);
+    if (res.skipped) return;
+    anyDispatched = true;
+
+    if (res.ok) {
+      await storage
+        .updateAlertTargetHealth(target.id, {
+          consecutive_failures: 0,
+          last_error: null,
+          last_delivered_at: nowMs,
+        })
+        .catch(() => undefined);
+    } else {
+      const nextFailures = target.consecutive_failures + 1;
+      const hardAuthFailure =
+        (target.channel === 'discord' || target.channel === 'slack') &&
+        (res.status === 401 || res.status === 403 || res.status === 404);
+      const shouldDisable = hardAuthFailure || nextFailures >= 5;
+      const errText = (
+        res.error ?? (res.status ? `HTTP ${res.status}` : 'delivery failed')
+      ).slice(0, 240);
+      await storage
+        .updateAlertTargetHealth(target.id, {
+          consecutive_failures: nextFailures,
+          enabled: shouldDisable ? 0 : undefined,
+          last_error: errText,
+        })
+        .catch(() => undefined);
+    }
+  });
+
+  await Promise.allSettled(deliveries);
+  return anyDispatched;
+}
+
 export async function recordOpenAndEvaluateTriggers(
   storage: StorageAdapter,
   emailId: string,
   ctx: HitContext,
-  fetcher: FetchLike = fetch
+  fetcherOrOptions: FetchLike | TriggerDispatchOptions = fetch
 ): Promise<EventRecord[]> {
   const email = await storage.getEmailById(emailId);
   if (!email) return [];
@@ -65,6 +155,9 @@ export async function recordOpenAndEvaluateTriggers(
   const nowMs = ctx.nowMs ?? Date.now();
   const ipHash = ctx.ip ? await sha256Hex(ctx.ip) : null;
   const classified = classifyHit({
+    kind: 'open',
+    method: ctx.method,
+    ip: ctx.ip,
     userAgent: ctx.userAgent,
     headers: ctx.headers,
     nowMs,
@@ -114,7 +207,7 @@ export async function recordOpenAndEvaluateTriggers(
       prevLastHumanOpenAt !== null &&
       nowMs - prevLastHumanOpenAt >= SILENCE_REOPEN_MS
     ) {
-      createdEvents.push({
+      const reopenedEvent: EventRecord = {
         id: randomId('evt'),
         email_id: email.id,
         account_id: email.account_id,
@@ -131,8 +224,9 @@ export async function recordOpenAndEvaluateTriggers(
           silence_ms: nowMs - prevLastHumanOpenAt,
         }),
         created_at: nowMs,
-      });
-      await storage.createEvent(createdEvents[createdEvents.length - 1]!);
+      };
+      createdEvents.push(reopenedEvent);
+      await storage.createEvent(reopenedEvent);
     }
 
     if (!hotInterestNotified) {
@@ -175,6 +269,8 @@ export async function recordOpenAndEvaluateTriggers(
   });
 
   const targets = await storage.listAlertTargets(email.account_id);
+  const dispatchCtx = toDispatchContext(fetcherOrOptions, nowMs);
+  let alerted = false;
   for (const ev of createdEvents) {
     const payload = buildAlertPayload(
       email,
@@ -187,7 +283,19 @@ export async function recordOpenAndEvaluateTriggers(
         click_count: email.click_count,
       }
     );
-    await dispatchAlertsForEvent(targets, payload, fetcher);
+    const didDispatch = await dispatchTargetsWithControls(
+      storage,
+      email,
+      targets,
+      payload,
+      nowMs,
+      dispatchCtx
+    );
+    if (didDispatch) alerted = true;
+  }
+
+  if (alerted) {
+    await storage.updateEmailStats(email.id, { last_alerted_at: nowMs });
   }
 
   return createdEvents;
@@ -197,7 +305,7 @@ export async function recordClickAndEvaluateTriggers(
   storage: StorageAdapter,
   linkId: string,
   ctx: HitContext,
-  fetcher: FetchLike = fetch
+  fetcherOrOptions: FetchLike | TriggerDispatchOptions = fetch
 ): Promise<{ targetUrl: string; events: EventRecord[] } | null> {
   const link = await storage.getLinkById(linkId);
   if (!link) return null;
@@ -207,26 +315,34 @@ export async function recordClickAndEvaluateTriggers(
 
   const nowMs = ctx.nowMs ?? Date.now();
   const ipHash = ctx.ip ? await sha256Hex(ctx.ip) : null;
+  const recentDistinctLinksSameIp = ipHash
+    ? await storage.countRecentDistinctClickedLinksByIp(
+        email.id,
+        ipHash,
+        nowMs - CLICK_BURST_WINDOW_MS
+      )
+    : 0;
+
   const classified = classifyHit({
+    kind: 'click',
+    method: ctx.method,
+    ip: ctx.ip,
     userAgent: ctx.userAgent,
     headers: ctx.headers,
     nowMs,
     emailCreatedAtMs: email.created_at,
     selfOpenWindowSec: ctx.selfOpenWindowSec,
     prevHumanOpenAtMs: email.last_human_open_at,
+    recentDistinctLinksSameIp,
   });
 
   const isHuman = classified.classification === 'human_likely';
   await storage.incrementLinkClickCount(link.id);
 
   const nextClickCount = email.click_count + 1;
-  const nextHumanOpenCount =
-    isHuman && email.human_open_count === 0 ? 1 : email.human_open_count;
-  const nextFirstHumanOpenAt =
-    isHuman && email.first_human_open_at === null
-      ? nowMs
-      : email.first_human_open_at;
-  const nextLastHumanOpenAt = isHuman ? nowMs : email.last_human_open_at;
+  const nextHumanClickCount = isHuman
+    ? email.human_click_count + 1
+    : email.human_click_count;
 
   const clickEvent: EventRecord = {
     id: randomId('evt'),
@@ -277,14 +393,14 @@ export async function recordClickAndEvaluateTriggers(
   }
 
   await storage.updateEmailStats(email.id, {
-    first_human_open_at: nextFirstHumanOpenAt,
-    last_human_open_at: nextLastHumanOpenAt,
-    human_open_count: nextHumanOpenCount,
+    human_click_count: nextHumanClickCount,
     click_count: nextClickCount,
     hot_interest_notified: hotInterestNotified,
   });
 
   const targets = await storage.listAlertTargets(email.account_id);
+  const dispatchCtx = toDispatchContext(fetcherOrOptions, nowMs);
+  let alerted = false;
   for (const ev of createdEvents) {
     const payload = buildAlertPayload(
       email,
@@ -292,12 +408,24 @@ export async function recordClickAndEvaluateTriggers(
       classified.via,
       classified.reason,
       {
-        human_open_count: nextHumanOpenCount,
+        human_open_count: email.human_open_count,
         total_open_count: email.total_open_count,
         click_count: nextClickCount,
       }
     );
-    await dispatchAlertsForEvent(targets, payload, fetcher);
+    const didDispatch = await dispatchTargetsWithControls(
+      storage,
+      email,
+      targets,
+      payload,
+      nowMs,
+      dispatchCtx
+    );
+    if (didDispatch) alerted = true;
+  }
+
+  if (alerted) {
+    await storage.updateEmailStats(email.id, { last_alerted_at: nowMs });
   }
 
   return { targetUrl: link.target_url, events: createdEvents };
@@ -306,7 +434,7 @@ export async function recordClickAndEvaluateTriggers(
 export async function processUnopenedTimeouts(
   storage: StorageAdapter,
   nowMs = Date.now(),
-  fetcher: FetchLike = fetch,
+  fetcherOrOptions: FetchLike | TriggerDispatchOptions = fetch,
   accountIdFilter?: string
 ): Promise<{ processed: number; email_ids: string[] }> {
   const due = await storage.findDueUnopenedEmails(nowMs, 200);
@@ -315,6 +443,7 @@ export async function processUnopenedTimeouts(
     : due;
 
   const processedIds: string[] = [];
+  const dispatchCtx = toDispatchContext(fetcherOrOptions, nowMs);
 
   for (const email of filtered) {
     await storage.updateEmailStats(email.id, {
@@ -335,7 +464,7 @@ export async function processUnopenedTimeouts(
       target_url: null,
       metadata_json: JSON.stringify({
         unopened_timeout_hours: email.unopened_timeout_hours,
-        reason: `No human open or reply after ${email.unopened_timeout_hours}h`,
+        reason: `No human open, click, or reply after ${email.unopened_timeout_hours}h`,
       }),
       created_at: nowMs,
     };
@@ -353,7 +482,7 @@ export async function processUnopenedTimeouts(
       confidence: 'high',
       device: 'desktop',
       via: 'scheduler',
-      reason: `Unopened and unanswered after ${email.unopened_timeout_hours}h`,
+      reason: `No open, click, or reply recorded after ${email.unopened_timeout_hours}h`,
       recipient_hint: email.recipient_hint,
       subject: email.subject,
       provider_hint: email.provider_hint,
@@ -363,7 +492,14 @@ export async function processUnopenedTimeouts(
       target_url: null,
     };
 
-    await dispatchAlertsForEvent(targets, payload, fetcher);
+    await dispatchTargetsWithControls(
+      storage,
+      email,
+      targets,
+      payload,
+      nowMs,
+      dispatchCtx
+    );
     processedIds.push(email.id);
   }
 

@@ -345,4 +345,26 @@ describe('Readbell REST API & Triggers', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.headers['x-readbell-event']).toBe('email.unopened_timeout');
   });
+
+  it('serves /v1/account in self-hosted mode, /favicon.ico 204, and /app with inline SVG favicon', async () => {
+    expect((await app.request('/v1/account')).status).toBe(401);
+    const { account_id, api_key } = await register('console-check');
+    const acctRes = await app.request('/v1/account', {
+      headers: { Authorization: `Bearer ${api_key}` },
+    });
+    expect(acctRes.status).toBe(200);
+    expect(await acctRes.json()).toEqual({
+      account_id,
+      plan: 'self_hosted',
+      daily_limits: null,
+    });
+
+    const favRes = await app.request('/favicon.ico');
+    expect(favRes.status).toBe(204);
+
+    const appRes = await app.request('/app');
+    expect(appRes.status).toBe(200);
+    expect(appRes.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(await appRes.text()).toContain('data:image/svg+xml');
+  });
 });

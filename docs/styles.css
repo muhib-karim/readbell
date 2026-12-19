@@ -205,6 +205,33 @@ h1 {
 
 .hero-action {
   margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.btn-secondary-hero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-card);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--hairline-strong);
+  transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.btn-secondary-hero:hover,
+.btn-secondary-hero:focus-visible {
+  border-color: var(--brand);
+  color: var(--brand);
 }
 
 .btn-primary {

@@ -1,3 +1,4 @@
+import type { PixelMode } from '../types.js';
 import { validatePublicUrl } from './crypto.js';
 
 export interface InstrumentEmailInput {
@@ -6,6 +7,8 @@ export interface InstrumentEmailInput {
   baseUrl: string;
   emailId: string;
   trackClicks: boolean;
+  pixelMode?: PixelMode;
+  badgeText?: string;
   allowLink?: (destination: URL) => boolean;
   maxLinks?: number;
   registerLink: (targetUrl: string, label: string | null) => Promise<string>;
@@ -21,6 +24,7 @@ export interface TrackedLinkSummary {
 export interface InstrumentEmailOutput {
   trackedHtml: string;
   pixelUrl: string;
+  pixelMode: PixelMode;
   trackedLinks: TrackedLinkSummary[];
 }
 
@@ -81,11 +85,43 @@ function shouldSkipLink(url: string, innerHtml: string): boolean {
   return false;
 }
 
+function buildPixelAssets(
+  cleanBase: string,
+  emailId: string,
+  pixelMode: PixelMode,
+  badgeText?: string
+): { pixelUrl: string; tag: string } {
+  if (pixelMode === 'classic') {
+    const pixelUrl = `${cleanBase}/p/${emailId}.gif`;
+    return {
+      pixelUrl,
+      tag: `<img src="${pixelUrl}" width="1" height="1" alt="" border="0" />`,
+    };
+  }
+
+  if (pixelMode === 'signature_badge') {
+    const pixelUrl = `${cleanBase}/a/b_${emailId}.png`;
+    const label = escapeHtml(
+      (badgeText ?? '').trim().slice(0, 60) || 'Tracked with readBell'
+    );
+    return {
+      pixelUrl,
+      tag: `<p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;color:#6B7280;"><img src="${pixelUrl}" width="16" height="16" alt="readBell" border="0" style="vertical-align:middle;border:0;margin-right:6px;" /><span>${label}</span></p>`,
+    };
+  }
+
+  const pixelUrl = `${cleanBase}/a/${emailId}.png`;
+  return {
+    pixelUrl,
+    tag: `<img src="${pixelUrl}" alt="" border="0" style="border:0;display:block;max-width:2px;max-height:2px;" />`,
+  };
+}
+
 export async function instrumentEmail(
   input: InstrumentEmailInput
 ): Promise<InstrumentEmailOutput> {
   const cleanBase = input.baseUrl.replace(/\/+$/, '');
-  const pixelUrl = `${cleanBase}/p/${input.emailId}.gif`;
+  const pixelMode: PixelMode = input.pixelMode ?? 'clean';
 
   let workingHtml =
     input.html && input.html.trim().length > 0
@@ -112,7 +148,8 @@ export async function instrumentEmail(
     let match: RegExpExecArray | null;
     while ((match = anchorRegex.exec(workingHtml)) !== null) {
       const hrefRaw = match[2] ?? match[3] ?? match[4] ?? '';
-      const quote = match[2] !== undefined ? '"' : match[3] !== undefined ? "'" : '"';
+      const quote =
+        match[2] !== undefined ? '"' : match[3] !== undefined ? "'" : '"';
       matches.push({
         full: match[0],
         start: match.index,
@@ -141,7 +178,11 @@ export async function instrumentEmail(
 
         // Link targets must always be public HTTP(S) URLs
         const urlCheck = validatePublicUrl(decodedUrl, false);
-        if (!urlCheck.ok || trackedLinks.length >= (input.maxLinks ?? Infinity) || (input.allowLink && !input.allowLink(new URL(urlCheck.url)))) {
+        if (
+          !urlCheck.ok ||
+          trackedLinks.length >= (input.maxLinks ?? Infinity) ||
+          (input.allowLink && !input.allowLink(new URL(urlCheck.url)))
+        ) {
           rebuilt += m.full;
           continue;
         }
@@ -165,17 +206,30 @@ export async function instrumentEmail(
     }
   }
 
-  const pixelTag = `<img src="${pixelUrl}" width="1" height="1" alt="" style="width:1px;height:1px;border:0;opacity:0;" />`;
+  const { pixelUrl, tag } = buildPixelAssets(
+    cleanBase,
+    input.emailId,
+    pixelMode,
+    input.badgeText
+  );
 
-  if (/<\/body>/i.test(workingHtml)) {
-    workingHtml = workingHtml.replace(/<\/body>/i, `${pixelTag}</body>`);
+  // Defend against Gmail's 102 KB message clipping by placing invisible pixels near top of <body>
+  if (
+    pixelMode !== 'signature_badge' &&
+    workingHtml.length > 75_000 &&
+    /<body\b[^>]*>/i.test(workingHtml)
+  ) {
+    workingHtml = workingHtml.replace(/<body\b[^>]*>/i, (openTag) => `${openTag}${tag}`);
+  } else if (/<\/body>/i.test(workingHtml)) {
+    workingHtml = workingHtml.replace(/<\/body>/i, `${tag}</body>`);
   } else {
-    workingHtml = `${workingHtml}${pixelTag}`;
+    workingHtml = `${workingHtml}${tag}`;
   }
 
   return {
     trackedHtml: workingHtml,
     pixelUrl,
+    pixelMode,
     trackedLinks,
   };
 }

@@ -10,13 +10,15 @@
   <body>
     <main class="section">
       <div class="container">
-        <p><a href="./">Back to readBell</a></p>
+        <p><a href="./">Back to readBell</a> · <a href="https://readbell.muhibkarim.me/app">Live Console</a></p>
         <h1>Privacy and terms</h1>
         <h2>Website analytics</h2>
-        <p>The readBell landing page uses <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a> for aggregate traffic and page performance. It does not use tracking cookies or record URL query strings. We do not put this tracker on checkout, the billing return page, or the API.</p>
-        <h2>Hosted tracking</h2>
-        <p>Use readBell only for mail you are authorized to send and track. Follow the privacy and notice rules that apply to you and your recipients. Open and click signals are estimates, not proof that a person read a message.</p>
-        <p>The hosted service processes the email text or HTML you provide to prepare tracking. It does not send your mail. It keeps account-scoped tracking records for up to 30 days. Keep your account key private, and do not include personal information you do not need in tracking inputs.</p>
+        <p>The readBell landing page uses <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a> for aggregate traffic and page performance. It does not use tracking cookies or record URL query strings. We do not put this tracker on checkout, the billing return page, the live console, or the API.</p>
+        <h2>Hosted tracking &amp; signal honesty</h2>
+        <p>Use readBell only for mail you are authorized to send and track. Follow the privacy and notice rules that apply to you and your recipients. Open and click signals are probabilistic estimates, not proof that a person read a message, and the absence of an open signal never proves a message was unread.</p>
+        <p>The hosted service processes the email text or HTML you provide to prepare tracking. It never stores email bodies and does not send your mail. Account-scoped tracking metadata is kept for up to 30 days (pass <code>privacy_mode: true</code> to omit storing subject and recipient hints). Keep your account key private.</p>
+        <h2>Notification channels</h2>
+        <p>Email notifications require double opt-in address confirmation and include one-click unsubscribe and per-email mute controls. Custom webhooks require live challenge-response ownership verification before activation.</p>
         <h2>Billing</h2>
         <p>Stripe Checkout processes card payments; readBell does not receive your card number. readBell stores the Stripe identifiers and subscription status it needs to grant and manage Pro access. See <a href="https://stripe.com/privacy">Stripe's privacy policy</a> for how Stripe handles payment information.</p>
         <p>readBell Pro costs US$5 per month and renews monthly unless cancelled. Customers can use Stripe's billing portal to update a payment method, view invoices, or schedule cancellation at the end of the current period. Check the amount shown by Stripe before paying.</p>

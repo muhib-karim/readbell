@@ -255,7 +255,7 @@ async function main() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            html: '<p>Hi <a href="https://example.com/pricing">pricing</a></p>',
+            html: '<p>Hi <a href="https://example.com/pricing">pricing</a> <a href="https://bit.ly/blocked">short</a></p>',
             recipient_hint: 'alice@example.com',
             subject: 'Hosted E2E Proposal',
             provider_hint: 'proton',
@@ -267,20 +267,20 @@ async function main() {
         const email1 = (await wrapRes.json()) as {
           email_id: string;
           tracked_html: string;
-          tracked_links: unknown[];
+          tracked_links: Array<{ id: string; original_url: string }>;
         };
         const wrapTime = Date.now();
-        if (email1.tracked_links.length !== 0) {
-          throw new Error(`Expected 0 rewritten links in hosted_public mode without clickOrigins, got ${email1.tracked_links.length}`);
+        if (email1.tracked_links.length !== 1 || email1.tracked_links[0]?.original_url !== 'https://example.com/pricing') {
+          throw new Error(`Expected 1 safe tracked link in hosted_public mode, got ${JSON.stringify(email1.tracked_links)}`);
         }
-        if (!email1.tracked_html.includes(`/p/${email1.email_id}.gif`)) {
-          throw new Error('Hosted tracked_html missing tracking pixel URL');
+        if (!email1.tracked_html.includes(`/a/${email1.email_id}.png`)) {
+          throw new Error('Hosted tracked_html missing clean /a/<id>.png tracking asset');
         }
 
         const chromeUa =
           'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36';
 
-        // +0s self_open + Apple MPP + Security Scanner (/p/ uses separate pixel limiter)
+        // +0s self_open on both /p/ (parity) and /a/ + Apple MPP + Security Scanner
         const px0 = await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
           headers: { 'User-Agent': chromeUa },
         });
@@ -288,10 +288,13 @@ async function main() {
         snapshot.gif_bytes_length = new Uint8Array(await px0.arrayBuffer()).byteLength;
         snapshot.gif_cache_control = px0.headers.get('cache-control') ?? '';
 
-        await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+        const pngRes = await fetch(`${baseUrl}/a/${email1.email_id}.png`, {
           headers: { 'User-Agent': 'Mozilla/5.0', Via: '1.1 icloud-mail-proxy' },
         });
-        await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+        if (pngRes.status !== 200 || !(pngRes.headers.get('content-type') ?? '').includes('image/png')) {
+          throw new Error(`Expected 200 image/png on /a/${email1.email_id}.png`);
+        }
+        await fetch(`${baseUrl}/a/${email1.email_id}.png`, {
           headers: { 'User-Agent': 'Microsoft Office SafeLinks/1.0' },
         });
 
@@ -300,10 +303,19 @@ async function main() {
           await sleep(remainingWait);
         }
 
-        // Real human open after selfOpenWindowSec
-        await fetch(`${baseUrl}/p/${email1.email_id}.gif`, {
+        // Real human open + real human click after selfOpenWindowSec
+        await fetch(`${baseUrl}/a/${email1.email_id}.png`, {
           headers: { 'User-Agent': chromeUa },
         });
+        const clickRes = await fetch(`${baseUrl}/c/${email1.tracked_links[0]!.id}`, {
+          headers: { 'User-Agent': chromeUa, 'sec-fetch-user': '?1', 'sec-fetch-mode': 'navigate' },
+          redirect: 'manual',
+        });
+        snapshot.click_redirect_status = clickRes.status;
+        snapshot.click_redirect_location = clickRes.headers.get('location') ?? '';
+        if (clickRes.status !== 302 || snapshot.click_redirect_location !== 'https://example.com/pricing') {
+          throw new Error(`Hosted safe click redirect failed: ${clickRes.status} -> ${snapshot.click_redirect_location}`);
+        }
 
         const humanEventsRes = await fetch(
           `${baseUrl}/v1/events?human_only=true`,
@@ -358,8 +370,8 @@ async function main() {
           method: 'tools/list',
         }).then((r) => r.json()) as { result: { tools: Array<{ name: string }> } };
         snapshot.mcp_tools = listRes.result.tools.map((t) => t.name).sort();
-        if (snapshot.mcp_tools.length !== 6) {
-          throw new Error(`Expected 6 MCP tools, got ${snapshot.mcp_tools.length}`);
+        if (snapshot.mcp_tools.length !== 7) {
+          throw new Error(`Expected 7 MCP tools, got ${snapshot.mcp_tools.length}`);
         }
 
         const wrapMcp = await mcpPost(
@@ -380,7 +392,7 @@ async function main() {
           result: { isError?: boolean; structuredContent?: { email_id: string; tracked_html: string } };
         };
         const emailId = wrapMcp.result.structuredContent?.email_id;
-        if (!emailId || !wrapMcp.result.structuredContent?.tracked_html.includes(`/p/${emailId}.gif`)) {
+        if (!emailId || !wrapMcp.result.structuredContent?.tracked_html.includes(`/a/${emailId}.png`)) {
           throw new Error('Hosted MCP readbell_wrap_email failed with Bearer header');
         }
 
@@ -718,8 +730,8 @@ async function main() {
         result: { structuredContent: { email_id: string; tracked_html: string } };
       };
       const emailId = wrapMcp.result.structuredContent.email_id;
-      if (!wrapMcp.result.structuredContent.tracked_html.includes(`/p/${emailId}.gif`)) {
-        throw new Error('MCP readbell_wrap_email output missing pixel URL');
+      if (!wrapMcp.result.structuredContent.tracked_html.includes(`/a/${emailId}.png`)) {
+        throw new Error('MCP readbell_wrap_email output missing clean asset URL');
       }
 
       const statusMcp = await mcpPost(

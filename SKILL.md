@@ -1,18 +1,22 @@
 ---
 name: readbell
-description: Enable email-agnostic open tracking, click tracking, Apple MPP/bot noise filtering, push notifications, and follow-up triggers for outgoing emails across Gmail, Yahoo, Proton, Outlook, Composio, and SMTP.
+description: Enable email-agnostic open tracking, click tracking, Apple MPP/bot noise filtering, email & push alerts, Live Console, and follow-up triggers for outgoing emails across Gmail, Spark, Yahoo, Proton, Outlook, Composio, and SMTP.
 ---
 
-# Readbell Email Tracking Skill
+# readBell Email Tracking Skill (v0.2.0)
 
-Use Readbell whenever the user wants read receipts, link click tracking, instant push alerts, or automatic follow-up triggers for emails sent by an AI agent across any connected mail provider.
+Use `readBell` whenever the user wants read receipts, link click tracking, instant email/push alerts, or automatic follow-up triggers for emails sent by an AI agent across any connected mail provider.
 
-Repository: https://github.com/muhib-karim/readbell
-Project Site: https://muhib-karim.github.io/readbell
+- **Hosted Service:** https://readbell.muhibkarim.me
+- **Live Browser Console:** https://readbell.muhibkarim.me/app
+- **Remote MCP (Streamable HTTP, 7 tools):** https://readbell.muhibkarim.me/mcp
+- **Repository:** https://github.com/muhib-karim/readbell
+- **Project Site:** https://muhib-karim.github.io/readbell/
+- **Releases:** https://github.com/muhib-karim/readbell/releases/latest
 
-## 1. Point at a Readbell Endpoint
+## 1. Point at a readBell Endpoint
 
-Readbell runs identically on Cloudflare Workers (`https://<worker>.workers.dev`) or Docker / Node (`http://localhost:8787`). Set `READBELL_BASE_URL` to your instance URL (or self-deploy in 1 click from the repo).
+`readBell` runs identically on **Cloudflare Workers + D1** (`https://readbell.muhibkarim.me` or your own `$0` Worker), **standalone macOS / Linux / Windows binaries**, **Docker (`ghcr.io/muhib-karim/readbell:0.2.0`)**, or **Node 24 (`node:sqlite`)**. Set `READBELL_BASE_URL` to your instance URL. Include a descriptive `User-Agent` header on programmatic HTTP requests (avoid bare `Python-urllib`).
 
 ## 2. Self-Register Once (Zero OAuth, Zero Email/Password)
 
@@ -20,31 +24,39 @@ If you do not already have a `READBELL_API_KEY`:
 - **MCP (`<BASE_URL>/mcp`):** call `readbell_register` with `{"label": "<agent-name>"}`.
 - **REST:** `POST <BASE_URL>/v1/register` with `{"label": "<agent-name>"}`.
 
-Store the returned `api_key` (`rb_live_...`) for future turns.
+Store the returned `api_key` (`rb_live_...`) privately and send `Authorization: Bearer <api_key>` on authenticated REST and MCP calls.
 
 ## 3. Wrap Tracked Outgoing Emails
 
-Before calling your sending tool (Composio Gmail, Yahoo Mail, Proton Mail Bridge/SMTP, Outlook, or AgentMail):
-1. Call `readbell_wrap_email` (MCP) or `POST <BASE_URL>/v1/track` (REST, `Authorization: Bearer <api_key>`) with:
-   - `html` or `text` (plain text is converted to clean escaped HTML automatically; Readbell never stores email body text)
+Before calling your sending tool (Composio Gmail, Spark, Yahoo Mail, Proton Mail Bridge/SMTP, Outlook, or AgentMail):
+1. Call `readbell_wrap_email` (MCP) or `POST <BASE_URL>/v1/track` (REST) with:
+   - `html` or `text` (plain text is converted to clean escaped HTML automatically; `readBell` never stores email body text)
    - `recipient_hint` (e.g. `"alice@example.com"` or `"Acme Corp"`)
    - `subject`
-   - `provider_hint` (`"gmail"`, `"yahoo"`, `"proton"`, `"composio"`, `"smtp"`)
-   - `track_clicks` (default `true`; skips `mailto:`, `#`, and unsubscribe links)
+   - `provider_hint` (`"gmail"`, `"spark"`, `"yahoo"`, `"proton"`, `"outlook"`, `"composio"`, `"smtp"`)
+   - `pixel_mode`: `"clean"` (default `2×2` transparent PNG >180 B at `/a/:id.png`), `"signature_badge"` (visible `16×16` Spark-resilient footer icon at `/a/b_:id.png`), or `"classic"` (`1×1` GIF at `/p/:id.gif`)
+   - `track_clicks` (default `true`; safe public HTTPS links only; skips `mailto:`, `#`, unsubscribe links, shorteners, executables, and IDN punycode)
    - `unopened_timeout_hours` (default `72`; `0` disables)
-2. Send the returned `tracked_html` through your existing email tool.
-   - **Important for Composio / Gmail / SMTP senders:** ensure HTML mode is enabled (for example `is_html: true`), otherwise the tracking pixel renders as plain text.
+2. Send the returned `tracked_html` through your existing email tool with HTML mode enabled (`is_html: true` in Composio Gmail).
 3. Save the returned `email_id` alongside the thread ID.
 
-## 4. Configure Push Alerts or Poll Clean Signals
+## 4. Configure Email & Push Alerts or Poll Clean Signals
 
-- **Push notifications:** Call `readbell_configure_alerts` (or `POST <BASE_URL>/v1/alerts`) to route human-filtered notifications to:
-  - `webhook` (signed with HMAC-SHA256 `X-Readbell-Signature` when `secret` is provided)
-  - `telegram` (`"<bot_token>:<chat_id>"`)
+- **Notifications (`readbell_configure_alerts` / `POST <BASE_URL>/v1/alerts` / `/app` Console):**
+  - `email` (Mailtrack-style HTML + plain MIME alerts with double opt-in verification, RFC 8058 1-click unsubscribe, and 1-click mute)
   - `ntfy` (topic name like `"my-readbell-alerts"` or custom ntfy URL)
-  - `discord` or `slack` webhook URL
-- **Polling:** Call `readbell_list_events` (or `GET <BASE_URL>/v1/events?since=<ms>&human_only=true`) to read `email.opened`, `email.link_clicked`, `email.hot_interest`, `email.reopened_after_silence`, and `email.unopened_timeout`.
+  - `slack` / `discord` webhook URL
+  - `telegram` (`"<bot_token>:<chat_id>"`)
+  - `webhook` (HTTPS webhook, live challenge-verified on hosted mode, HMAC-SHA256 `X-Readbell-Signature` when `secret` is supplied)
+  - Supports `human_only: true` and `cooldown_minutes` (bypassed for link clicks).
+- **Polling & Streaming:** Call `readbell_list_events` (`GET <BASE_URL>/v1/events?since=<ms>&human_only=true`) or `GET <BASE_URL>/v1/stream` (SSE) to receive `email.opened`, `email.link_clicked`, `email.hot_interest`, `email.reopened_after_silence`, and `email.unopened_timeout`.
 
-## 5. Mark Replied When Inbound Mail Arrives
+## 5. Inspect Status, Mute Threads & Mark Replied
 
-When you observe a reply in the user's mailbox for a tracked thread, call `readbell_mark_replied` (or `POST <BASE_URL>/v1/emails/:id/replied`) so `email.unopened_timeout` is cancelled cleanly.
+- Call `readbell_get_email_status` (`GET /v1/emails/:id`) to read `engagement_state`, `image_tracking_likely_blocked`, and `signal_note`.
+- Call `readbell_mute_email` (`POST/DELETE /v1/emails/:id/mute`) to mute or unmute outbound alerts for a thread without losing event logs.
+- Call `readbell_mark_replied` (`POST /v1/emails/:id/replied`) when a reply arrives to cancel `email.unopened_timeout`.
+
+## Signal Honesty
+
+Open signals depend on remote image loading and are probabilistic indicators, not proof of reading. Clients such as Thunderbird or Classic Outlook that hard-block remote images produce `no_signal_yet` unless a tracked link is clicked or a reply is recorded.

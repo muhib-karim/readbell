@@ -20,9 +20,13 @@ export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
     human_open_count INTEGER NOT NULL DEFAULT 0,
     total_open_count INTEGER NOT NULL DEFAULT 0,
     click_count INTEGER NOT NULL DEFAULT 0,
+    human_click_count INTEGER NOT NULL DEFAULT 0,
     hot_interest_notified INTEGER NOT NULL DEFAULT 0,
     unopened_timeout_notified INTEGER NOT NULL DEFAULT 0,
-    replied_at INTEGER
+    replied_at INTEGER,
+    muted INTEGER NOT NULL DEFAULT 0,
+    last_alerted_at INTEGER,
+    pixel_mode TEXT NOT NULL DEFAULT 'clean'
   )`,
   `CREATE TABLE IF NOT EXISTS links (
     id TEXT PRIMARY KEY,
@@ -57,12 +61,21 @@ export const INIT_SCHEMA_STATEMENTS: readonly string[] = [
     human_only INTEGER NOT NULL DEFAULT 1,
     events_json TEXT NOT NULL,
     enabled INTEGER NOT NULL DEFAULT 1,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    verified INTEGER NOT NULL DEFAULT 1,
+    verification_token_hash TEXT,
+    verification_expires_at INTEGER,
+    cooldown_minutes INTEGER NOT NULL DEFAULT 15,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    last_delivered_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS idx_emails_account_created ON emails(account_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_emails_timeout_scan ON emails(replied_at, human_open_count, unopened_timeout_notified, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_account_created ON events(account_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_events_email_created ON events(email_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_events_click_burst ON events(email_id, event_type, ip_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_links_email ON links(email_id)`,
   `CREATE INDEX IF NOT EXISTS idx_alert_targets_account ON alert_targets(account_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_alert_targets_verify ON alert_targets(verification_token_hash)`,
 ];

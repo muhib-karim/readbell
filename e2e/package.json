@@ -7,6 +7,7 @@
   "scripts": {
     "test:web": "tsx src/web-persona-runner.ts",
     "test:agent": "tsx src/runtime-agent-runner.ts",
+    "test:qa": "tsx src/deliverability-and-console-qa.ts",
     "triage": "tsx src/triage-report.ts"
   },
   "dependencies": {
