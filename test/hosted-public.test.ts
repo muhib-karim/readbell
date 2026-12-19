@@ -74,6 +74,23 @@ describe('bounded public hosting', () => {
       .toContain('Email alerts are unavailable on this instance.');
   });
 
+  it('reports configured hosted email in capability discovery, docs and MCP without changing ntfy wording', async () => {
+    const app = makeApp(mode(), {
+      emailTransport: { provider: 'test', send: async () => ({ ok: true, status: 200 }) },
+    });
+    const root = await app.request('/');
+    expect((await root.json() as any).capabilities).toMatchObject({ email_alerts: true, email_alerts_shared_limits: true });
+    for (const path of ['/llms.txt', '/SKILL.md']) {
+      const response = await app.request(path);
+      const text = await response.text();
+      expect(text).toContain('shared daily limits');
+      expect(text).toContain('Hosted ntfy delivery is best effort');
+      expect(text).not.toContain('Email alerts are unavailable');
+    }
+    const init = await call(app, '/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+    expect((await init.json() as any).result.instructions).toContain('Email alerts require address confirmation');
+  });
+
   it('fails closed when the edge binding is absent and denies signup above the global cap', async () => {
     const unconfigured = makeApp(mode({ limiter: undefined }));
     expect((await call(unconfigured, '/v1/register', {})).status).toBe(429);
