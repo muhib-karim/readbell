@@ -52,6 +52,17 @@ describe('branded landing without API route changes or an Assets binding', () =>
     expect((await send('/not-bundled.html')).status).toBe(404);
   });
 
+  it('redirects the branded privacy alias to the canonical privacy page for GET and HEAD', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const res = await send('/privacy?ref=example', { method });
+      expect(res.status).toBe(308);
+      expect(res.headers.get('Location')).toBe(branded + '/privacy.html');
+      expect(await res.text()).toBe('');
+    }
+    expect((await send('/privacy', { method: 'POST' })).status).toBe(404);
+    expect((await worker.fetch(new Request('https://worker.example.test/privacy'), env, ctx)).status).toBe(404);
+  });
+
   it('leaves MCP, machine docs, health and billing with the established router', async () => {
     const headers = { Accept: html };
     expect((await send('/mcp', { headers })).status).toBe(200);
