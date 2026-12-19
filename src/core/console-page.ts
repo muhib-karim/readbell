@@ -184,7 +184,7 @@ export const consolePageHtml = `<!doctype html>
           <div class="field">
             <label for="alert-dest">Destination</label>
             <input id="alert-dest" type="text" placeholder="my-readbell-topic or https://ntfy.sh/my-topic">
-            <p id="alert-dest-hint" class="field-hint">Choose an unguessable topic slug (4-128 chars) or an https://ntfy.sh/&lt;topic&gt; URL.</p>
+            <p id="alert-dest-hint" class="field-hint">Choose an unguessable topic slug (4-128 chars) or an https://ntfy.sh/&lt;topic&gt; URL. Hosted ntfy delivery is best effort and subject to provider rate limits.</p>
           </div>
           <div class="field" id="alert-secret-wrap" hidden>
             <label for="alert-secret">Webhook HMAC Secret (optional)</label>
@@ -243,7 +243,7 @@ export const consoleScript = String.raw`(() => {
   const CHANNEL_META = {
     ntfy: {
       placeholder: 'my-readbell-topic or https://ntfy.sh/my-topic',
-      hint: 'Choose an unguessable topic slug (4-128 chars) or an https://ntfy.sh/<topic> URL.',
+      hint: 'Choose an unguessable topic slug (4-128 chars) or an https://ntfy.sh/<topic> URL. Hosted ntfy delivery is best effort and subject to provider rate limits.',
     },
     slack: {
       placeholder: 'https://hooks.slack.com/services/T000/B000/XXXX',

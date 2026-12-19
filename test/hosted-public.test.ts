@@ -66,6 +66,7 @@ describe('bounded public hosting', () => {
     const { result } = await init.json() as { result: { instructions: string } };
     expect(result.instructions).toContain('Email alerts are unavailable on this instance.');
     expect(result.instructions).toContain('while its tab stays open');
+    expect(result.instructions).toContain('ntfy delivery is best effort and subject to provider rate limits.');
     const list = await call(app, '/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const body = await list.json() as { result: { tools: Array<{ name: string; description: string }> } };
     expect(body.result.tools).toHaveLength(8);
