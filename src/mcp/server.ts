@@ -21,9 +21,12 @@ interface JsonRpcRequest {
   params?: Record<string, unknown>;
 }
 
+const MCP_SERVER_VERSION = '0.2.2';
+
 const TOOL_DEFINITIONS = [
   {
     name: 'readbell_register',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description:
       'Self-register a new readBell agent account with zero OAuth or password and immediately receive an api_key (rb_live_...).',
     inputSchema: {
@@ -39,6 +42,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_wrap_email',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description:
       'Inject a tracking asset (clean 2x2 transparent PNG by default to avoid 1x1 blockers, optional visible 16x16 signature badge, or classic 1x1 GIF) and optional click-tracked HTTPS redirect links into outgoing HTML or plain-text email without storing message body content. Always send the returned tracked_html with is_html: true via Gmail, Yahoo, Proton, Outlook, Composio, or SMTP. When passing text instead of html, provide plain text (not Markdown — Markdown links like [text](url) will not be parsed). Returns skipped_links for any public URLs left unwrapped due to plan limits or policy.',
     inputSchema: {
@@ -72,6 +76,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_list_emails',
+    annotations: { readOnlyHint: true },
     description:
       'List recent tracked emails for the authenticated account with engagement_state, open/click counts, and proxy/blocked-image signals.',
     inputSchema: {
@@ -85,6 +90,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_get_email_status',
+    annotations: { readOnlyHint: true },
     description:
       'Inspect engagement_state, open/click counts, blocked-image inference, link telemetry, and classified events for an email_id. Note: open signals are probabilistic estimates, and no_signal_yet does not prove an email was unread.',
     inputSchema: {
@@ -99,6 +105,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_list_events',
+    annotations: { readOnlyHint: true },
     description:
       'List recent open, click, hot_interest, reopened_after_silence, and unopened_timeout events (filters out Apple MPP / privacy proxies / scanners / self-opens when human_only is true). Note: human_likely is a probabilistic signal, not proof of reading.',
     inputSchema: {
@@ -115,14 +122,23 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_configure_alerts',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description:
       'Add, list, test, or delete real-time notification destinations (email with double opt-in, ntfy, slack, discord, telegram, or live-verified webhook).',
     inputSchema: {
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Optional if passed in Bearer header or ?token=.' },
-        action: { type: 'string', enum: ['add', 'list', 'test', 'delete'] },
-        channel: { type: 'string', enum: ['email', 'webhook', 'telegram', 'ntfy', 'discord', 'slack'] },
+        action: {
+          type: 'string',
+          enum: ['add', 'list', 'test', 'delete'],
+          description: 'Add a destination, list destinations, send a test notification, or delete a destination.',
+        },
+        channel: {
+          type: 'string',
+          enum: ['email', 'webhook', 'telegram', 'ntfy', 'discord', 'slack'],
+          description: 'Notification channel when adding a destination; availability depends on the server.',
+        },
         destination: { type: 'string', description: 'Email address, HTTPS URL, ntfy topic, or "<bot_token>:<chat_id>" for Telegram.' },
         secret: { type: 'string', description: 'Optional HMAC-SHA256 signing secret for webhook channel.' },
         human_only: { type: 'boolean', description: 'Suppress bot/Apple MPP/self-open noise (default true).' },
@@ -150,6 +166,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_mark_replied',
+    annotations: { readOnlyHint: false, destructiveHint: true },
     description:
       'Mark a tracked email as replied so unopened follow-up timeouts are automatically cancelled.',
     inputSchema: {
@@ -164,6 +181,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: 'readbell_mute_email',
+    annotations: { readOnlyHint: false, destructiveHint: false },
     description:
       'Mute or unmute outbound notifications for a specific tracked email_id while still recording events.',
     inputSchema: {
@@ -328,7 +346,7 @@ export function createMcpHandlers(options: {
     const baseUrl = resolveBaseUrl(c);
     return c.json({
       name: 'readbell',
-      version: '0.2.1',
+      version: MCP_SERVER_VERSION,
       protocol: 'mcp-streamable-http',
       protocolVersion: '2025-03-26',
       endpoint: `${baseUrl}/mcp`,
@@ -377,7 +395,7 @@ export function createMcpHandlers(options: {
           },
           serverInfo: {
             name: 'readbell',
-            version: '0.2.1',
+            version: MCP_SERVER_VERSION,
           },
           instructions: publicHosted
             ? `readBell hosted: bounded signup, channel alerts via ntfy, Slack, Discord, Telegram, and verified webhooks. Hosted ntfy delivery is best effort and subject to provider rate limits. ${emailAlerts ? 'Email alerts require address confirmation and are subject to shared daily limits.' : 'Email alerts are unavailable on this instance.'} The /app Console polls and can notify while its tab stays open. Authenticate all non-register MCP tools with the HTTP header Authorization: Bearer <api_key> (api_key tool argument is disabled in hosted mode).`
