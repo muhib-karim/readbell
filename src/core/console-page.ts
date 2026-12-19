@@ -82,7 +82,7 @@ export const consolePageHtml = `<!doctype html>
 
   <section id="auth-panel" class="card">
     <h1>Connect your readBell account</h1>
-    <p>Configure instant email, ntfy, Slack, Discord, Telegram, or verified webhook notifications and monitor live opens and clicks.</p>
+    <p>Monitor opens and clicks and configure the notification channels supported by this instance.</p>
     <div class="grid">
       <form id="form-connect">
         <h2>Use an existing API key</h2>
