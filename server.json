@@ -7,8 +7,15 @@
     "url": "https://github.com/muhib-karim/readbell",
     "source": "github"
   },
-  "version": "0.2.1",
+  "version": "0.2.2",
   "websiteUrl": "https://readbell.muhibkarim.me/",
+  "icons": [
+    {
+      "src": "https://readbell.muhibkarim.me/assets/logo-mark.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
   "remotes": [
     {
       "type": "streamable-http",
