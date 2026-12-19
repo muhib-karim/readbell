@@ -356,10 +356,16 @@ cd "$tmpdir" && go run main.go`,
   });
   const page = await context.newPage();
   const errors: string[] = [];
+  const failedResponses: string[] = [];
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('response', (res) => {
+    if (res.status() >= 400) {
+      failedResponses.push(`${res.status()} ${res.url()}`);
+    }
+  });
 
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (e) => {
@@ -388,6 +394,16 @@ cd "$tmpdir" && go run main.go`,
   const keyText = (await page.locator('#new-key-value').innerText()).trim();
   assert(keyText.startsWith('rb_live_'), 'Console did not reveal new API key');
 
+  const acctRes = await fetch(`${readbellUrl}/v1/account`, {
+    headers: { Authorization: `Bearer ${keyText}` },
+  });
+  assert(acctRes.status === 200, `GET /v1/account returned ${acctRes.status}`);
+  const acctJson = (await acctRes.json()) as { plan?: string };
+  assert(
+    acctJson.plan === 'self_hosted',
+    `Expected /v1/account plan=self_hosted, got ${JSON.stringify(acctJson)}`
+  );
+
   await page.locator('#wrap-subject').fill('Console Playwright Check');
   await page.locator('#wrap-recipient').fill('qa@example.com');
   await page.locator('#wrap-mode').selectOption('signature_badge');
@@ -410,6 +426,10 @@ cd "$tmpdir" && go run main.go`,
     () => (window as unknown as { __cspViolations?: string[] }).__cspViolations ?? []
   );
   assert(cspViolations.length === 0, `CSP violations detected: ${cspViolations.join(', ')}`);
+  assert(
+    failedResponses.length === 0,
+    `HTTP >=400 responses detected: ${failedResponses.join(' | ')}`
+  );
   assert(errors.length === 0, `Console/page errors detected: ${errors.join(' | ')}`);
   await browser.close();
   checks.push('playwright_console_app_zero_errors');

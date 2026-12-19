@@ -9,6 +9,9 @@ RUN npm run build
 
 FROM node:24-alpine AS runner
 WORKDIR /app
+LABEL org.opencontainers.image.source="https://github.com/muhib-karim/readbell"
+LABEL org.opencontainers.image.description="readBell — Email-agnostic read receipts, click tracking, bot/Apple MPP filtering, alerts & Live Console for AI agents (MCP + REST)"
+LABEL org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production
 ENV PORT=8787
 ENV DATA_DIR=/data

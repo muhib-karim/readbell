@@ -8,6 +8,35 @@ import { processUnopenedTimeouts } from './core/triggers.js';
 import { SqliteAdapter } from './db/sqlite.js';
 import { createNodeSmtpTransport } from './node-smtp.js';
 
+const cliArgs = new Set(process.argv.slice(1));
+if (cliArgs.has('--version') || cliArgs.has('-v')) {
+  console.log('readBell v0.2.0');
+  process.exit(0);
+}
+if (cliArgs.has('--help') || cliArgs.has('-h')) {
+  console.log(`readBell v0.2.0 — Email-agnostic read receipts, bot filtering, alerts & Live Console (MCP + REST)
+
+Usage:
+  readbell [--version | -v] [--help | -h]
+
+Environment variables:
+  PORT                    HTTP port to bind (default: 8787)
+  DATA_DIR                SQLite storage directory (default: ./data)
+  PUBLIC_BASE_URL         External base URL for pixels, links & alert actions
+  SMTP_HOST               SMTP host for outbound email alerts
+  SMTP_PORT               SMTP port (default: 587)
+  SMTP_SECURE             Use implicit TLS ("true" | "false")
+  SMTP_USER / SMTP_PASS   Optional SMTP auth credentials
+  SMTP_FROM               Sender address for alert emails
+  EMAIL_PROVIDER          HTTP email provider (e.g., resend)
+  EMAIL_API_KEY           API key for HTTP email provider
+  EMAIL_FROM              Sender address for HTTP email provider
+  CRON_SECRET             Optional secret protecting POST /v1/cron/check-timeouts
+  READBELL_ACTION_SECRET  Optional HMAC secret for signed mute/unsubscribe links
+  ALLOW_LOCAL_WEBHOOKS    Allow localhost/private webhooks in dev ("true" | "false")`);
+  process.exit(0);
+}
+
 const port = Number(process.env.PORT ?? '8787');
 const dataDir = resolve(process.env.DATA_DIR ?? './data');
 mkdirSync(dataDir, { recursive: true });

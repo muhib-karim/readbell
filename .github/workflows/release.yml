@@ -1,0 +1,440 @@
+name: Multi-Platform Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (defaults to v0.2.0)"
+        required: false
+        type: string
+        default: "v0.2.0"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build-binaries:
+    name: Build SEA (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-latest
+            ext: ""
+            archive: tar.gz
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+            ext: ""
+            archive: tar.gz
+          - target: darwin-arm64
+            os: macos-15
+            ext: ""
+            archive: tar.gz
+          - target: darwin-x64
+            os: macos-15-intel
+            ext: ""
+            archive: tar.gz
+          - target: win32-x64
+            os: windows-latest
+            ext: ".exe"
+            archive: zip
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+            [ -z "$TAG" ] && TAG="v0.2.0"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies and bundle single-file CJS
+        run: |
+          npm ci
+          npm run build:branded-site
+          npm run bundle:node
+
+      - name: Generate Node 24 SEA blob
+        shell: bash
+        run: |
+          cat > dist/sea-config.json <<'EOF'
+          {
+            "main": "dist/readbell.cjs",
+            "output": "dist/sea-prep.blob",
+            "disableExperimentalSEAWarning": true,
+            "useCodeCache": false
+          }
+          EOF
+          node --experimental-sea-config dist/sea-config.json
+
+      - name: Copy Node binary & inject SEA blob (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p stage
+          cp "$(command -v node)" "stage/readbell"
+          chmod +x "stage/readbell"
+          if [[ "${RUNNER_OS}" == "macOS" ]]; then
+            codesign --remove-signature "stage/readbell"
+            npx --yes postject@1.0.0-alpha.6 "stage/readbell" NODE_SEA_BLOB dist/sea-prep.blob \
+              --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2 \
+              --macho-segment-name NODE_SEA
+            codesign --sign - "stage/readbell"
+          else
+            npx --yes postject@1.0.0-alpha.6 "stage/readbell" NODE_SEA_BLOB dist/sea-prep.blob \
+              --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          fi
+
+      - name: Copy Node binary & inject SEA blob (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path stage | Out-Null
+          Copy-Item (Get-Command node).Source -Destination stage\readbell.exe -Force
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if ($signtool) {
+            Write-Host "Removing existing signature via $signtool"
+            & $signtool remove /s stage\readbell.exe
+          }
+          npx --yes postject@1.0.0-alpha.6 stage\readbell.exe NODE_SEA_BLOB dist\sea-prep.blob --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+
+      - name: Smoke-test standalone binary (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          VER="$(./stage/readbell --version)"
+          echo "Binary version: ${VER}"
+          echo "${VER}" | grep -Fq "readBell v"
+
+          TMPDATA="$(mktemp -d)"
+          PORT=19877 DATA_DIR="${TMPDATA}" PUBLIC_BASE_URL=http://127.0.0.1:19877 ./stage/readbell > "${TMPDATA}/srv.log" 2>&1 &
+          PID=$!
+          trap 'kill "${PID}" 2>/dev/null || true; rm -rf "${TMPDATA}"' EXIT
+
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:19877/health >/dev/null; then
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [[ "${READY}" -ne 1 ]]; then
+            cat "${TMPDATA}/srv.log" || true
+            exit 1
+          fi
+
+          HEALTH="$(curl -fsS http://127.0.0.1:19877/health)"
+          echo "Health: ${HEALTH}"
+          echo "${HEALTH}" | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); if(!d.ok || d.version!=="0.2.0") process.exit(1);'
+
+          KEY="$(curl -fsS -X POST http://127.0.0.1:19877/v1/register -H 'Content-Type: application/json' -d '{"label":"sea-smoke"}' | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).api_key)')"
+          curl -fsS http://127.0.0.1:19877/v1/account -H "Authorization: Bearer ${KEY}" | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); if(d.plan!=="self_hosted") process.exit(1);'
+          curl -fsS -X POST http://127.0.0.1:19877/v1/track -H "Authorization: Bearer ${KEY}" -H 'Content-Type: application/json' -d '{"text":"Test https://example.com","subject":"SEA Smoke"}' | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); if(d.pixel_mode!=="clean") process.exit(1);'
+          curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:19877/app | grep -Fxq 200
+          curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:19877/mcp | grep -Fxq 200
+          echo "Unix standalone binary smoke test PASSED."
+
+      - name: Smoke-test standalone binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ver = & .\stage\readbell.exe --version
+          Write-Host "Binary version: $ver"
+          if ($ver -notmatch "readBell v") { throw "Unexpected version output: $ver" }
+
+          $tmpData = Join-Path $env:RUNNER_TEMP ("rb-win-smoke-" + [guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Force -Path $tmpData | Out-Null
+          $env:PORT = "19877"
+          $env:DATA_DIR = $tmpData
+          $env:PUBLIC_BASE_URL = "http://127.0.0.1:19877"
+          $proc = Start-Process -FilePath (Resolve-Path .\stage\readbell.exe).Path -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $tmpData "out.log") -RedirectStandardError (Join-Path $tmpData "err.log")
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $h = Invoke-RestMethod -Uri "http://127.0.0.1:19877/health" -TimeoutSec 2
+                if ($h.ok -eq $true) { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (-not $ready) {
+              Get-Content (Join-Path $tmpData "err.log") -ErrorAction SilentlyContinue
+              throw "Windows binary failed to start"
+            }
+            if ($h.version -ne "0.2.0") { throw "Unexpected version in /health: $($h.version)" }
+            $reg = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:19877/v1/register" -ContentType "application/json" -Body '{"label":"win-smoke"}'
+            $hdrs = @{ Authorization = "Bearer $($reg.api_key)" }
+            $acct = Invoke-RestMethod -Uri "http://127.0.0.1:19877/v1/account" -Headers $hdrs
+            if ($acct.plan -ne "self_hosted") { throw "Unexpected /v1/account plan: $($acct.plan)" }
+            $trk = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:19877/v1/track" -Headers $hdrs -ContentType "application/json" -Body '{"text":"Test https://example.com","subject":"Win Smoke"}'
+            if ($trk.pixel_mode -ne "clean") { throw "Unexpected pixel_mode: $($trk.pixel_mode)" }
+            $appResp = Invoke-WebRequest -Uri "http://127.0.0.1:19877/app" -UseBasicParsing
+            if ($appResp.StatusCode -ne 200) { throw "/app returned $($appResp.StatusCode)" }
+            $mcpResp = Invoke-WebRequest -Uri "http://127.0.0.1:19877/mcp" -UseBasicParsing
+            if ($mcpResp.StatusCode -ne 200) { throw "/mcp returned $($mcpResp.StatusCode)" }
+            Write-Host "Windows standalone binary smoke test PASSED."
+          } finally {
+            if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+            Remove-Item -Recurse -Force $tmpData -ErrorAction SilentlyContinue
+          }
+
+      - name: Package release archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          TARGET="${{ matrix.target }}"
+          cp README.md LICENSE SKILL.md .env.example stage/
+          mkdir -p out
+          tar -C stage -czf "out/readbell-${TAG}-${TARGET}.tar.gz" readbell README.md LICENSE SKILL.md .env.example
+          ls -lh out/
+
+      - name: Package release archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $target = "${{ matrix.target }}"
+          Copy-Item README.md, LICENSE, SKILL.md, .env.example -Destination stage\
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path stage\* -DestinationPath "out\readbell-$tag-$target.zip" -Force
+          Get-ChildItem out\
+
+      - name: Upload binary archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+
+  build-universal:
+    name: Build Universal, Worker & Source Archives
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+            [ -z "$TAG" ] && TAG="v0.2.0"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify, build & dry-run Worker
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          npm run bundle:node
+          npm run cf:dry-run
+
+      - name: Smoke-test node-bundle
+        run: |
+          node dist/readbell.cjs --version | grep -Fq "readBell v"
+          TMPDATA="$(mktemp -d)"
+          PORT=19878 DATA_DIR="${TMPDATA}" PUBLIC_BASE_URL=http://127.0.0.1:19878 node dist/readbell.cjs > "${TMPDATA}/srv.log" 2>&1 &
+          PID=$!
+          trap 'kill "${PID}" 2>/dev/null || true; rm -rf "${TMPDATA}"' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:19878/health >/dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:19878/health | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); if(!d.ok || d.version!=="0.2.0") process.exit(1);'
+
+      - name: Pack universal, Cloudflare Worker & source archives
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p out stage-node stage-cf stage-src
+
+          # 1. Universal single-file Node 24 bundle
+          cp dist/readbell.cjs README.md LICENSE SKILL.md .env.example stage-node/
+          tar -C stage-node -czf "out/readbell-${TAG}-node-bundle.tar.gz" readbell.cjs README.md LICENSE SKILL.md .env.example
+
+          # 2. Cloudflare Worker package
+          cp -r src migrations docs wrangler.toml package.json package-lock.json tsconfig.json README.md LICENSE stage-cf/
+          (cd stage-cf && zip -rq "../out/readbell-${TAG}-cloudflare-worker.zip" .)
+
+          # 3. Full source + prebuilt dist/ archives
+          cp -r src dist migrations docs Dockerfile docker-compose.yml wrangler.toml package.json package-lock.json tsconfig.json vitest.config.ts DESIGN.md README.md LICENSE SKILL.md .env.example stage-src/
+          tar -C stage-src -czf "out/readbell-${TAG}.tar.gz" .
+          (cd stage-src && zip -rq "../out/readbell-${TAG}.zip" .)
+
+          ls -lh out/
+
+      - name: Upload universal archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-universal
+          path: out/*
+          if-no-files-found: error
+
+  publish-docker:
+    name: Publish Multi-Arch Docker (GHCR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tags
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+            [ -z "$TAG" ] && TAG="v0.2.0"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VER="${TAG#v}"
+          echo "tags=ghcr.io/muhib-karim/readbell:latest,ghcr.io/muhib-karim/readbell:${TAG},ghcr.io/muhib-karim/readbell:${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish-release:
+    name: Publish GitHub Release & SHA256SUMS
+    needs: [build-binaries, build-universal, publish-docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+            [ -z "$TAG" ] && TAG="v0.2.0"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify all 9 expected archives and generate SHA256SUMS.txt
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          cd release-assets
+          EXPECTED=(
+            "readbell-${TAG}-darwin-arm64.tar.gz"
+            "readbell-${TAG}-darwin-x64.tar.gz"
+            "readbell-${TAG}-linux-x64.tar.gz"
+            "readbell-${TAG}-linux-arm64.tar.gz"
+            "readbell-${TAG}-win32-x64.zip"
+            "readbell-${TAG}-node-bundle.tar.gz"
+            "readbell-${TAG}-cloudflare-worker.zip"
+            "readbell-${TAG}.tar.gz"
+            "readbell-${TAG}.zip"
+          )
+          for f in "${EXPECTED[@]}"; do
+            if [ ! -s "$f" ]; then
+              echo "::error::Missing or empty expected release artifact: $f"
+              exit 1
+            fi
+          done
+          sha256sum "${EXPECTED[@]}" > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Write release notes
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          cat > release-notes.md <<EOF
+          **readBell ${TAG}** is a production-grade release adding anti-heuristic tracking modes, Mailtrack-style email alerts, the Live \`/app\` Console, expanded bot/scanner filtering, and verified multi-platform standalone binaries.
+
+          ### Highlights
+          - **Anti-Heuristic Tracking Modes:** Default \`clean\` 2x2 transparent PNG (\`/a/:id.png\`), Spark-resilient visible \`signature_badge\` 16x16 PNG (\`/a/b_:id.png\`), and legacy \`classic\` 1x1 GIF (\`/p/:id.gif\`).
+          - **Live Browser Console (\`/app\`):** Strict CSP console with Browser Push, thread mute/unmute, reply marking, and real-time event monitoring across hosted and self-hosted runtimes (including \`GET /v1/account\`).
+          - **Double Opt-In Email & Push Alerts:** Native SMTP + HTTP email alerts with RFC 8058 1-click unsubscribe, 1-click mute, cooldown throttling, plus \`ntfy\`, \`slack\`, \`discord\`, \`telegram\`, and live-verified \`webhook\`.
+          - **7 MCP Tools + REST:** Added \`readbell_mute_email\` alongside registration, wrapping, status, events, alert configuration, and reply marking — verified with \`@modelcontextprotocol/inspector\`.
+          - **Stripe Refund Lifecycle:** Added \`charge.refunded\` invoice lookup & subscription downgrade handling, plus Cloudflare auto-RUM mitigation headers on \`/billing/complete\` and \`/app\`.
+
+          ### Multi-Platform Downloads
+          - **macOS (Apple Silicon):** \`readbell-${TAG}-darwin-arm64.tar.gz\`
+          - **macOS (Intel):** \`readbell-${TAG}-darwin-x64.tar.gz\`
+          - **Linux (x64):** \`readbell-${TAG}-linux-x64.tar.gz\`
+          - **Linux (ARM64):** \`readbell-${TAG}-linux-arm64.tar.gz\`
+          - **Windows (x64):** \`readbell-${TAG}-win32-x64.zip\`
+          - **Docker Multi-Arch (\`linux/amd64\`, \`linux/arm64\`):** \`docker pull ghcr.io/muhib-karim/readbell:${VER}\`
+          - **Cloudflare Workers + D1 Package:** \`readbell-${TAG}-cloudflare-worker.zip\`
+          - **Universal Node 24 Single-File Bundle:** \`readbell-${TAG}-node-bundle.tar.gz\`
+          - **Full Source + Prebuilt \`dist/\`:** \`readbell-${TAG}.tar.gz\` / \`readbell-${TAG}.zip\`
+          - **Checksums:** \`SHA256SUMS.txt\`
+
+          ### Links
+          - **Live Hosted Endpoint:** https://readbell.muhibkarim.me
+          - **Live Console:** https://readbell.muhibkarim.me/app
+          - **Project Site:** https://muhib-karim.github.io/readbell/
+          - **Agent Quickstart:** [\`llms.txt\`](https://readbell.muhibkarim.me/llms.txt) · [\`SKILL.md\`](https://readbell.muhibkarim.me/SKILL.md)
+          - **Support:** [Buy Me a Coffee](https://buymeacoffee.com/muhib.karim)
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "readBell ${{ steps.meta.outputs.tag }}"
+          body_path: release-notes.md
+          draft: false
+          prerelease: false
+          make_latest: "true"
+          files: release-assets/*

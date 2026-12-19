@@ -32,6 +32,7 @@
     "dev": "tsx watch src/node.ts",
     "start": "node dist/node.js",
     "build": "tsc",
+    "bundle:node": "esbuild src/node.ts --bundle --platform=node --target=node24 --format=cjs --external:node:sqlite --outfile=dist/readbell.cjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "cf:dev": "wrangler dev",

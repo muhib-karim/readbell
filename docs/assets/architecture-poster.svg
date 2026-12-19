@@ -1,85 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 460" fill="none" role="img" aria-label="readBell signal pipeline architecture diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 480" fill="none" role="img" aria-label="readBell v0.2.0 signal pipeline architecture diagram">
   <defs>
     <clipPath id="arch-clip">
-      <rect x="1" y="1" width="1278" height="458" rx="18"/>
+      <rect x="1" y="1" width="1278" height="478" rx="18"/>
     </clipPath>
   </defs>
   <g clip-path="url(#arch-clip)">
-    <rect x="0" y="0" width="1280" height="460" fill="#FFFFFF"/>
+    <rect x="0" y="0" width="1280" height="480" fill="#FFFFFF"/>
     <rect x="0" y="0" width="1280" height="5" fill="#C62828"/>
 
     <!-- Header -->
-    <text x="44" y="56" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="13" font-weight="700" letter-spacing="1.5">HOW readBell WORKS</text>
-    <text x="44" y="92" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" letter-spacing="-0.6">Email-Agnostic Open, Bot-Filter &amp; Trigger Pipeline</text>
+    <text x="44" y="54" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1.5">HOW readBell WORKS &#183; v0.2.0</text>
+    <text x="44" y="90" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.6">Email-Agnostic Open, Bot-Filter &amp; Alert Pipeline</text>
 
-    <rect x="964" y="52" width="272" height="36" rx="8" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
-    <text x="1100" y="75" text-anchor="middle" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12" font-weight="500">NO INBOX OAUTH · NO BODY DB</text>
+    <rect x="936" y="48" width="300" height="36" rx="8" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="1086" y="71" text-anchor="middle" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600">NO INBOX OAUTH &#183; NO BODY DB</text>
 
     <!-- Step 1 Card -->
-    <rect x="44" y="128" width="264" height="228" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
-    <text x="64" y="160" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12" font-weight="700">STEP 01</text>
-    <text x="64" y="190" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">AI Agent</text>
-    <text x="64" y="214" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5">Claude · Cursor · Codex</text>
-    <line x1="64" y1="230" x2="288" y2="230" stroke="#E5E7EB" stroke-width="1"/>
-    <rect x="64" y="246" width="224" height="30" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-    <text x="74" y="265" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12">MCP: readbell_wrap_email</text>
-    <rect x="64" y="284" width="224" height="30" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-    <text x="74" y="303" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12">REST: POST /v1/track</text>
-    <text x="64" y="338" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12.5">Wraps 1x1 pixel + links</text>
+    <rect x="44" y="124" width="268" height="248" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="64" y="156" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">STEP 01</text>
+    <text x="64" y="186" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">AI Agent</text>
+    <text x="64" y="210" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13">Claude &#183; Cursor &#183; Codex &#183; CLI</text>
+    <line x1="64" y1="226" x2="292" y2="226" stroke="#E5E7EB" stroke-width="1"/>
+    <rect x="64" y="242" width="228" height="32" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+    <text x="76" y="262" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">7 MCP Tools + REST</text>
+    <rect x="64" y="282" width="228" height="32" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+    <text x="76" y="302" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11">POST /v1/track &#183; /app</text>
+    <text x="64" y="346" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12">Clean 2&#215;2 PNG &#183; 16&#215;16 Badge &#183; Links</text>
 
     <!-- Arrow 1 -> 2 -->
-    <line x1="314" y1="242" x2="344" y2="242" stroke="#C62828" stroke-width="2" stroke-linecap="round"/>
-    <path d="M338 236L346 242L338 248" stroke="#C62828" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="316" y1="248" x2="346" y2="248" stroke="#C62828" stroke-width="2" stroke-linecap="round"/>
+    <path d="M340 242L348 248L340 254" stroke="#C62828" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 
     <!-- Step 2 Card -->
-    <rect x="354" y="128" width="264" height="228" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
-    <text x="374" y="160" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12" font-weight="500">STEP 02</text>
-    <text x="374" y="190" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Any Mailbox</text>
-    <text x="374" y="214" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5">Gmail · Proton · Yahoo · SMTP</text>
-    <line x1="374" y1="230" x2="598" y2="230" stroke="#E5E7EB" stroke-width="1"/>
-    <rect x="374" y="246" width="224" height="30" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-    <text x="384" y="265" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12">Composio or custom SMTP</text>
-    <rect x="374" y="284" width="224" height="30" rx="6" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
-    <text x="384" y="303" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12">Bodies never stored in DB</text>
-    <text x="374" y="338" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12.5">Zero inbox credentials</text>
+    <rect x="352" y="124" width="268" height="248" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="372" y="156" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600">STEP 02</text>
+    <text x="372" y="186" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Any Mailbox</text>
+    <text x="372" y="210" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13">Gmail &#183; Spark &#183; Proton &#183; SMTP</text>
+    <line x1="372" y1="226" x2="600" y2="226" stroke="#E5E7EB" stroke-width="1"/>
+    <rect x="372" y="242" width="228" height="32" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+    <text x="384" y="262" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5">Yahoo &#183; Outlook &#183; Composio</text>
+    <rect x="372" y="282" width="228" height="32" rx="6" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="384" y="302" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="600">Bodies never stored in DB</text>
+    <text x="372" y="346" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12">Zero OAuth or inbox passwords</text>
 
     <!-- Arrow 2 -> 3 -->
-    <line x1="624" y1="242" x2="654" y2="242" stroke="#C62828" stroke-width="2" stroke-linecap="round"/>
-    <path d="M648 236L656 242L648 248" stroke="#C62828" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="624" y1="248" x2="654" y2="248" stroke="#C62828" stroke-width="2" stroke-linecap="round"/>
+    <path d="M648 242L656 248L648 254" stroke="#C62828" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 
     <!-- Step 3 Card -->
-    <rect x="664" y="128" width="264" height="228" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
-    <text x="684" y="160" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12" font-weight="500">STEP 03</text>
-    <text x="684" y="190" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Signal Filter</text>
-    <text x="684" y="214" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5">Separates humans from bots</text>
-    <line x1="684" y1="230" x2="908" y2="230" stroke="#E5E7EB" stroke-width="1"/>
-    <rect x="684" y="246" width="224" height="28" rx="6" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
-    <text x="694" y="264" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="11.5" font-weight="600">human_likely (notify)</text>
-    <rect x="684" y="280" width="224" height="28" rx="6" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
-    <text x="694" y="298" fill="#92400E" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="11.5">72h_timeout (wake agent)</text>
-    <rect x="684" y="314" width="224" height="28" rx="6" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1"/>
-    <text x="694" y="332" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="11.5">apple_mpp / scanner (drop)</text>
+    <rect x="660" y="124" width="268" height="248" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="680" y="156" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600">STEP 03</text>
+    <text x="680" y="186" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Signal Filter</text>
+    <text x="680" y="210" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13">Separates humans from bots</text>
+    <line x1="680" y1="226" x2="908" y2="226" stroke="#E5E7EB" stroke-width="1"/>
+    <rect x="680" y="242" width="228" height="30" rx="6" fill="#FEF2F2" stroke="#F5C2C2" stroke-width="1"/>
+    <text x="690" y="261" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.7" font-weight="600">human_likely + Sec-Fetch-User</text>
+    <rect x="680" y="278" width="228" height="30" rx="6" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+    <text x="690" y="297" fill="#92400E" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.7">72h_timeout (wake agent)</text>
+    <rect x="680" y="314" width="228" height="30" rx="6" fill="#FFFFFF" stroke="#D1D5DB" stroke-width="1"/>
+    <text x="690" y="333" fill="#4B5563" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5">apple_mpp / proton / Safe Links</text>
 
     <!-- Arrow 3 -> 4 -->
-    <line x1="934" y1="242" x2="964" y2="242" stroke="#C62828" stroke-width="2" stroke-linecap="round"/>
-    <path d="M958 236L966 242L958 248" stroke="#C62828" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="932" y1="248" x2="962" y2="248" stroke="#C62828" stroke-width="2" stroke-linecap="round"/>
+    <path d="M956 242L964 248L956 254" stroke="#C62828" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 
     <!-- Step 4 Card -->
-    <rect x="974" y="128" width="264" height="228" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
-    <text x="994" y="160" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="12" font-weight="700">STEP 04</text>
-    <text x="994" y="190" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Live Alerts</text>
-    <text x="994" y="214" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13.5">Real-time phone &amp; agent push</text>
-    <line x1="994" y1="230" x2="1218" y2="230" stroke="#E5E7EB" stroke-width="1"/>
-    <rect x="994" y="246" width="224" height="30" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-    <text x="1004" y="265" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="11.5">Telegram · ntfy · Discord</text>
-    <rect x="994" y="284" width="224" height="30" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
-    <text x="1004" y="303" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="11.5">Slack · HMAC Webhook</text>
-    <text x="994" y="338" fill="#92400E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12.5">Triggers hot_interest + 72h</text>
+    <rect x="968" y="124" width="268" height="248" rx="14" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <text x="988" y="156" fill="#C62828" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">STEP 04</text>
+    <text x="988" y="186" fill="#111827" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="20" font-weight="700">Live Alerts &amp; Console</text>
+    <text x="988" y="210" fill="#4B5563" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="13">Instant human-only routing</text>
+    <line x1="988" y1="226" x2="1216" y2="226" stroke="#E5E7EB" stroke-width="1"/>
+    <rect x="988" y="242" width="228" height="32" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+    <text x="998" y="262" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.7">Email (opt-in) &#183; /app Push</text>
+    <rect x="988" y="282" width="228" height="32" rx="6" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="1"/>
+    <text x="998" y="302" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.3">ntfy&#183;Slack&#183;Discord&#183;TG&#183;Hook</text>
+    <text x="988" y="346" fill="#92400E" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" font-size="12">1-click mute + cooldown throttling</text>
 
     <!-- Bottom status strip -->
-    <rect x="44" y="384" width="1194" height="44" rx="10" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
-    <circle cx="68" cy="406" r="5" fill="#C62828"/>
-    <text x="86" y="411" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Mono', monospace" font-size="13">Dual runtime parity: Cloudflare Workers + D1 (readbell.muhibkarim.me) &amp; Node 24 + SQLite / Docker</text>
+    <rect x="44" y="398" width="1192" height="46" rx="10" fill="#F8F9FA" stroke="#E5E7EB" stroke-width="1.5"/>
+    <circle cx="68" cy="421" r="5" fill="#C62828"/>
+    <text x="86" y="426" fill="#111827" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="500">Multi-platform parity: Cloudflare Workers + D1 &#183; Linux / macOS / Windows binaries &#183; Docker Multi-Arch &#183; Node 24 SQLite</text>
   </g>
-  <rect x="1" y="1" width="1278" height="458" rx="18" stroke="#E5E7EB" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1278" height="478" rx="18" stroke="#E5E7EB" stroke-width="1.5"/>
 </svg>

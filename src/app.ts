@@ -538,17 +538,27 @@ export function createApp(options: CreateAppOptions) {
     );
   }
 
-  if (publicPolicy) {
-    app.get('/v1/account', async (c) => {
-      const account = await requireAccount(storage, c);
+  // Always register /v1/account so /app Console works identically on hosted and self-hosted runtimes
+  app.get('/v1/account', async (c) => {
+    const account = await requireAccount(storage, c);
+    if (publicPolicy) {
       const plan = await publicPolicy.planFor(account.id);
       return c.json({
         account_id: account.id,
         plan,
         daily_limits: HOSTED_PLAN_LIMITS[plan],
       });
+    }
+    return c.json({
+      account_id: account.id,
+      plan: 'self_hosted',
+      daily_limits: null,
     });
-  }
+  });
+
+  app.get('/favicon.ico', (c) =>
+    c.body(null, 204, { 'Cache-Control': 'public, max-age=86400' })
+  );
 
   app.post('/v1/register', async (c) => {
     await requireRegistration(c);

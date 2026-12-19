@@ -7,12 +7,14 @@ const files = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/privacy.html': ['privacy.html', 'text/html; charset=utf-8'],
   '/assets/architecture-poster.svg': ['assets/architecture-poster.svg', 'image/svg+xml'],
+  '/assets/console-showcase.svg': ['assets/console-showcase.svg', 'image/svg+xml'],
   '/assets/favicon.svg': ['assets/favicon.svg', 'image/svg+xml'],
   '/assets/logo-banner.svg': ['assets/logo-banner.svg', 'image/svg+xml'],
   '/assets/logo-mark.svg': ['assets/logo-mark.svg', 'image/svg+xml'],
   '/assets/logo-showcase.svg': ['assets/logo-showcase.svg', 'image/svg+xml'],
   '/assets/logo.svg': ['assets/logo.svg', 'image/svg+xml'],
   '/assets/og-card.svg': ['assets/og-card.svg', 'image/svg+xml'],
+  '/assets/platforms-banner.svg': ['assets/platforms-banner.svg', 'image/svg+xml'],
   '/assets/readbell-poster.png': ['assets/readbell-poster.png', 'image/png'],
 };
 const entries = await Promise.all(Object.entries(files).map(async ([url, [path, contentType]]) => {
