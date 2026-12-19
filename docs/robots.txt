@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://readbell.muhibkarim.me/sitemap.xml
