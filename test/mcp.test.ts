@@ -46,7 +46,7 @@ describe('Readbell Streamable HTTP MCP Server', () => {
     expect(meta.status).toBe(200);
     expect(await meta.json()).toMatchObject({
       name: 'readbell',
-      version: '0.2.1',
+      version: '0.2.2',
       protocol: 'mcp-streamable-http',
     });
 
@@ -56,7 +56,7 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       method: 'initialize',
       params: { protocolVersion: '2025-03-26' },
     });
-    expect(init.json.result.serverInfo).toEqual({ name: 'readbell', version: '0.2.1' });
+    expect(init.json.result.serverInfo).toEqual({ name: 'readbell', version: '0.2.2' });
 
     const listed = await mcpCall({
       jsonrpc: '2.0',
@@ -74,6 +74,20 @@ describe('Readbell Streamable HTTP MCP Server', () => {
       'readbell_mark_replied',
       'readbell_mute_email',
     ]);
+
+    const annotations = Object.fromEntries(
+      listed.json.result.tools.map((tool: { name: string; annotations: unknown }) => [tool.name, tool.annotations])
+    );
+    expect(annotations).toEqual({
+      readbell_register: { readOnlyHint: false, destructiveHint: false },
+      readbell_wrap_email: { readOnlyHint: false, destructiveHint: false },
+      readbell_list_emails: { readOnlyHint: true },
+      readbell_get_email_status: { readOnlyHint: true },
+      readbell_list_events: { readOnlyHint: true },
+      readbell_configure_alerts: { readOnlyHint: false, destructiveHint: true },
+      readbell_mark_replied: { readOnlyHint: false, destructiveHint: true },
+      readbell_mute_email: { readOnlyHint: false, destructiveHint: false },
+    });
 
     // GET /mcp requesting text/event-stream returns 405; arbitrary notifications/* return 202
     const sseReq = await app.request('/mcp', { headers: { Accept: 'text/event-stream' } });
