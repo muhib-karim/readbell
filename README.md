@@ -56,7 +56,7 @@ Read https://readbell.muhibkarim.me/llms.txt and connect to readBell. Self-regis
 }
 ```
 
-- **Live Browser Console:** Open **[`https://readbell.muhibkarim.me/app`](https://readbell.muhibkarim.me/app)** to paste your API key, wrap emails, enable Browser Push, inspect opens/clicks, mute or mark replies, and manage email/push alert channels.
+- **Live Browser Console:** Open **[`https://readbell.muhibkarim.me/app`](https://readbell.muhibkarim.me/app)** to paste your API key, wrap emails, enable open-tab browser notifications, inspect opens/clicks, mute or mark replies, and manage alert channels.
 
 Your agent calls `readbell_register` once to obtain an `rb_live_...` API key, then sends `Authorization: Bearer rb_live_...` on authenticated MCP and REST calls.
 
@@ -91,7 +91,7 @@ Your agent calls `readbell_register` once to obtain an `rb_live_...` API key, th
 - **Online-first, works with any mailbox:** Zero Gmail OAuth wall and zero inbox passwords. Wrap emails before sending through Composio, Gmail, Spark, Yahoo, Proton Bridge, Outlook, or custom SMTP.
 - **Anti-heuristic tracking modes:** Defaults to `clean` (2×2 transparent PNG, >180 B, no `width="1"` or `opacity:0`, top-of-body placement on >75 KB emails to beat Gmail clipping), plus `signature_badge` (visible 16×16 Spark-resilient footer icon) and `classic` (1×1 GIF).
 - **Real signal classification:** Separates `human_likely` opens (`GoogleImageProxy`, `YahooMailProxy`, `FastmailUA`, direct browsers) and user-gesture `Sec-Fetch-User` clicks from `apple_mpp_prefetch`, `privacy_proxy_prefetch` (Proton), `security_scanner` (Safe Links / Proofpoint / Mimecast / `HEAD` / multi-link bursts), and configurable `self_open` views (`self_open_window_seconds`, default `5`).
-- **Email alerts, live console & push notifications:** Double opt-in `email` alerts (1-click mute, RFC 8058 unsubscribe, repeat-open cooldown), Browser Push in [`/app`](https://readbell.muhibkarim.me/app), `ntfy`, `slack`, `discord`, `telegram`, and live-verified `webhook` targets.
+- **Email alerts, live console & push notifications:** Double opt-in `email` alerts (1-click mute, RFC 8058 unsubscribe, repeat-open cooldown), open-tab browser notifications in [`/app`](https://readbell.muhibkarim.me/app), `ntfy`, `slack`, `discord`, `telegram`, and live-verified `webhook` targets.
 - **Honest signal boundaries:** Message bodies are processed in memory and never stored. Clients like Thunderbird or Classic Outlook that hard-block all remote images produce `no_signal_yet` unless a tracked link is clicked or a reply arrives (`image_tracking_likely_blocked: true`); `human_likely` is an indicator, not proof of reading.
 - **Full self-host parity:** The exact same codebase powers the free hosted service, **Cloudflare Workers + D1 ($0/mo)**, **multi-arch Docker**, and **Node 24 (`node:sqlite`) / Linux VPS** deployments.
 
@@ -177,7 +177,7 @@ curl -s -X POST https://readbell.muhibkarim.me/v1/alerts \
   <img src="docs/assets/platforms-banner.svg" alt="readBell v0.2.1 online and self-host options: Free Hosted, Cloudflare Workers, Docker GHCR, and Node 24 / Linux VPS" width="100%">
 </p>
 
-> **Outbound Email Alert Note:** Email alerts require `SMTP_*` or `EMAIL_*` configuration when self-hosting; `ntfy`, Slack, Discord, Telegram, verified webhooks, and `/app` Browser Push work out of the box. See [`.env.example`](.env.example).
+> **Outbound Email Alert Note:** Hosted Free and Pro do not include email alerts. Self-hosted email alerts require `SMTP_*` or `EMAIL_*` configuration. Hosted options are `ntfy`, Slack, Discord, Telegram, verified webhooks, and `/app` browser notifications while the Console tab stays open. See [`.env.example`](.env.example).
 
 ### 1. Cloudflare Workers + D1 ($0/mo)
 
