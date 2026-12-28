@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="142" height="20" viewBox="0 0 142 20" role="img" aria-label="End-User QA: passing">
+  <title>End-User QA: passing</title>
+  <rect width="142" height="20" rx="4" fill="#22C58B"/>
+  <rect width="84" height="20" rx="4" fill="#0B192E"/><path d="M84 0h6v20h-6z" fill="#22C58B"/>
+  <g text-anchor="middle" dominant-baseline="central" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" font-weight="700" letter-spacing="0">
+    <text x="42.0" y="10" fill="#FFFFFF">End-User QA</text>
+    <text x="113.0" y="10" fill="#FFFFFF">passing</text>
+  </g>
+</svg>

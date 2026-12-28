@@ -5,16 +5,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muhib-karim/readbell/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
-  <a href="https://github.com/muhib-karim/readbell/actions/workflows/e2e-end-user.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/e2e-end-user.yml?branch=main&style=flat-square&label=End-User%20QA" alt="End-User Cloud QA status"></a>
-  <a href="https://github.com/muhib-karim/readbell/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/muhib-karim/readbell/release.yml?style=flat-square&label=Server%20Release" alt="Server & Deployment Release"></a>
-  <a href="https://github.com/muhib-karim/readbell/releases/tag/v0.2.1"><img src="https://img.shields.io/github/v/release/muhib-karim/readbell?style=flat-square&color=C62828&label=Release" alt="Latest Release v0.2.1"></a>
-  <a href="https://github.com/muhib-karim/readbell/releases"><img src="https://img.shields.io/github/downloads/muhib-karim/readbell/total?label=GitHub%20release%20downloads&amp;style=flat-square&amp;color=C62828" alt="readbell GitHub release downloads across all releases"></a>
-  <a href="https://github.com/muhib-karim/readbell/pkgs/container/readbell"><img src="https://img.shields.io/badge/GHCR-amd64%20%7C%20arm64-C62828?style=flat-square&logo=docker&logoColor=white" alt="GHCR Docker Multi-Arch"></a>
-  <a href="https://glama.ai/mcp/connectors/me.muhibkarim.readbell/read-bell"><img src="https://img.shields.io/badge/Glama%20MCP-Verified-C62828?style=flat-square" alt="Glama MCP Verified"></a>
+  <a href="https://github.com/muhib-karim/readbell/actions/workflows/ci.yml"><img src="docs/badge-ci.svg" alt="CI status"></a>
+  <a href="https://github.com/muhib-karim/readbell/actions/workflows/e2e-end-user.yml"><img src="docs/badge-end-user-qa.svg" alt="End-User Cloud QA status"></a>
+  <a href="https://github.com/muhib-karim/readbell/actions/workflows/release.yml"><img src="docs/badge-server-release.svg" alt="Server & Deployment Release"></a>
+  <a href="https://github.com/muhib-karim/readbell/releases/tag/v0.2.1"><img src="docs/badge-release.svg" alt="Latest Release v0.2.1"></a>
+  <a href="https://github.com/muhib-karim/readbell/releases"><img src="docs/badge-github-release-downloads.svg" alt="readbell GitHub release downloads across all releases"></a>
+  <a href="https://github.com/muhib-karim/readbell/pkgs/container/readbell"><img src="docs/badge-ghcr.svg" alt="GHCR Docker Multi-Arch"></a>
+  <a href="https://glama.ai/mcp/connectors/me.muhibkarim.readbell/read-bell"><img src="docs/badge-glama-mcp.svg" alt="Glama MCP Verified"></a>
   <a href="https://glama.ai/mcp/servers/muhib-karim/readbell"><img src="https://glama.ai/mcp/servers/muhib-karim/readbell/badges/score.svg" alt="readBell on Glama MCP Servers"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-111827?style=flat-square" alt="MIT License"></a>
-  <a href="https://buymeacoffee.com/muhib.karim"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000" alt="Buy Me a Coffee"></a>
+  <a href="LICENSE"><img src="docs/badge-license.svg" alt="MIT License"></a>
+  <a href="https://buymeacoffee.com/muhib.karim"><img src="docs/badge-buy-me-a-coffee.svg" alt="Buy Me a Coffee"></a>
 </p>
 
 <p align="center">
