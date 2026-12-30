@@ -9,7 +9,7 @@
   <a href="https://github.com/muhib-karim/readbell/actions/workflows/e2e-end-user.yml"><img src="docs/badge-end-user-qa.svg" alt="End-User Cloud QA status"></a>
   <a href="https://github.com/muhib-karim/readbell/actions/workflows/release.yml"><img src="docs/badge-server-release.svg" alt="Server & Deployment Release"></a>
   <a href="https://github.com/muhib-karim/readbell/releases/tag/v0.2.1"><img src="docs/badge-release.svg" alt="Latest Release v0.2.1"></a>
-  <a href="https://github.com/muhib-karim/readbell/releases"><img src="docs/badge-github-release-downloads.svg" alt="readbell GitHub release downloads across all releases"></a>
+  <a href="https://github.com/muhib-karim/readbell/releases"><img src="https://badge-service.ai-dev-2024.workers.dev/muhib-karim/readbell.svg" alt="readbell GitHub release downloads across all releases"></a>
   <a href="https://github.com/muhib-karim/readbell/pkgs/container/readbell"><img src="docs/badge-ghcr.svg" alt="GHCR Docker Multi-Arch"></a>
   <a href="https://glama.ai/mcp/connectors/me.muhibkarim.readbell/read-bell"><img src="docs/badge-glama-mcp.svg" alt="Glama MCP Verified"></a>
   <a href="https://glama.ai/mcp/servers/muhib-karim/readbell"><img src="https://glama.ai/mcp/servers/muhib-karim/readbell/badges/score.svg" alt="readBell on Glama MCP Servers"></a>
